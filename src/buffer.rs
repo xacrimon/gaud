@@ -1,5 +1,7 @@
 use alloc::string::String;
+use alloc::vec::Vec;
 use core::fmt;
+use core::ptr;
 use core::slice;
 
 /// The output that templates render into.
@@ -74,9 +76,9 @@ impl Buffer {
     ///
     /// `html` and `len` have to be the parts of a `str`.
     unsafe extern "C" fn push_unescaped_raw(&mut self, html: *const u8, len: usize) {
-        // SAFETY: The caller gave us the parts of a `str`.
-        let html = unsafe { str::from_utf8_unchecked(slice::from_raw_parts(html, len)) };
-        self.out.push_str(html);
+        // SAFETY: The caller gave us the parts of a `str`, so it's valid
+        // UTF-8 that we append.
+        unsafe { append(self.out.as_mut_vec(), html, len) };
     }
 
     /// # Safety
@@ -96,7 +98,9 @@ impl Buffer {
 
     // The functions below push a piece of HTML and then a value, which is
     // what a template does for a splice that has markup in front of it. One
-    // call for both is less code in the template than two.
+    // call for both is less code in the template than two. They each have
+    // their own copy of `append` for the HTML, as calling one costs about as
+    // much as the copy does.
 
     #[inline]
     pub(crate) fn push_text_after(&mut self, html: &str, text: &str) {
@@ -146,7 +150,7 @@ impl Buffer {
     ) {
         // SAFETY: The caller gave us the parts of two `str`s.
         unsafe {
-            self.push_unescaped_raw(html, html_len);
+            append(self.out.as_mut_vec(), html, html_len);
             self.push_text_raw(text, len);
         }
     }
@@ -162,7 +166,7 @@ impl Buffer {
         text: &String,
     ) {
         // SAFETY: The caller gave us the parts of a `str`.
-        unsafe { self.push_unescaped_raw(html, len) };
+        unsafe { append(self.out.as_mut_vec(), html, len) };
         self.escape(text);
     }
 
@@ -171,7 +175,7 @@ impl Buffer {
     /// `html` and `len` have to be the parts of a `str`.
     unsafe extern "C" fn push_u64_after_raw(&mut self, html: *const u8, len: usize, n: u64) {
         // SAFETY: The caller gave us the parts of a `str`.
-        unsafe { self.push_unescaped_raw(html, len) };
+        unsafe { append(self.out.as_mut_vec(), html, len) };
         self.push_u64(n);
     }
 
@@ -180,7 +184,7 @@ impl Buffer {
     /// `html` and `len` have to be the parts of a `str`.
     unsafe extern "C" fn push_i64_after_raw(&mut self, html: *const u8, len: usize, n: i64) {
         // SAFETY: The caller gave us the parts of a `str`.
-        unsafe { self.push_unescaped_raw(html, len) };
+        unsafe { append(self.out.as_mut_vec(), html, len) };
         self.push_i64(n);
     }
 
@@ -200,7 +204,8 @@ impl Buffer {
         macro_rules! escape_at {
             ($at:expr) => {{
                 let at = $at;
-                out.extend_from_slice(&bytes[start..at]);
+                // SAFETY: `start..at` is inside `bytes`.
+                unsafe { append(out, bytes.as_ptr().add(start), at - start) };
                 match bytes[at] {
                     b'&' => out.extend_from_slice(b"&amp;"),
                     b'<' => out.extend_from_slice(b"&lt;"),
@@ -248,7 +253,8 @@ impl Buffer {
             }
             i += 1;
         }
-        out.extend_from_slice(&bytes[start..]);
+        // SAFETY: `start` is at most the length of `bytes`.
+        unsafe { append(out, bytes.as_ptr().add(start), bytes.len() - start) };
     }
 
     /// Appends `value` through its `Display` impl, escaping the output.
@@ -267,9 +273,14 @@ impl Buffer {
                 break;
             }
         }
-        // SAFETY: We only wrote ASCII digits.
-        self.out
-            .push_str(unsafe { str::from_utf8_unchecked(&digits[i..]) });
+        // SAFETY: `i..` is inside `digits`, which are all ASCII.
+        unsafe {
+            append(
+                self.out.as_mut_vec(),
+                digits.as_ptr().add(i),
+                digits.len() - i,
+            )
+        };
     }
 
     pub(crate) extern "C" fn push_i64(&mut self, n: i64) {
@@ -277,6 +288,51 @@ impl Buffer {
             self.out.push('-');
         }
         self.push_u64(n.unsigned_abs());
+    }
+}
+
+/// Appends the `len` bytes at `src` to `out`.
+///
+/// Most of what a template pushes is short, and calling `memcpy` for that
+/// costs more than the copy. Up to 32 bytes are copied here as two loads and
+/// two stores that overlap when `len` isn't a power of two.
+///
+/// # Safety
+///
+/// `src` has to be valid for reading `len` bytes.
+#[inline(always)]
+unsafe fn append(out: &mut Vec<u8>, src: *const u8, len: usize) {
+    /// Copies the first and the last `size_of::<T>()` of `len` bytes.
+    #[inline(always)]
+    unsafe fn copy_ends<T>(src: *const u8, dst: *mut u8, len: usize) {
+        let last = len - size_of::<T>();
+        // SAFETY: The caller says that both ends are inside `len` bytes
+        // which can be read from `src` and written to `dst`.
+        unsafe {
+            let (start, end) = (
+                src.cast::<T>().read_unaligned(),
+                src.add(last).cast::<T>().read_unaligned(),
+            );
+            dst.cast::<T>().write_unaligned(start);
+            dst.add(last).cast::<T>().write_unaligned(end);
+        }
+    }
+
+    out.reserve(len);
+    // SAFETY: We reserved room for `len` bytes after the ones in `out`, and
+    // each branch copies a `T` that's no larger than `len`.
+    unsafe {
+        let dst = out.as_mut_ptr().add(out.len());
+        match len {
+            0 => {}
+            1 => *dst = *src,
+            2..4 => copy_ends::<u16>(src, dst, len),
+            4..8 => copy_ends::<u32>(src, dst, len),
+            8..16 => copy_ends::<u64>(src, dst, len),
+            16..=32 => copy_ends::<u128>(src, dst, len),
+            _ => ptr::copy_nonoverlapping(src, dst, len),
+        }
+        out.set_len(out.len() + len);
     }
 }
 
