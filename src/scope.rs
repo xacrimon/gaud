@@ -141,6 +141,22 @@ impl Chunk {
     }
 }
 
+/// Defines `record` and `record_dropped` for one size each, which saves the
+/// templates that fit from having to pass it.
+macro_rules! sized_records {
+    ($($record:ident $dropped:ident $size:literal)*) => {$(
+        #[allow(improper_ctypes_definitions)]
+        extern "C" fn $record(&self, render: RenderFn) -> NonNull<Header> {
+            self.record($size, render)
+        }
+
+        #[allow(improper_ctypes_definitions)]
+        extern "C" fn $dropped(&self, render: RenderFn, drop: DropFn) -> NonNull<Header> {
+            self.record_dropped($size, render, drop)
+        }
+    )*};
+}
+
 impl Scope {
     /// Creates an empty scope. It doesn't allocate until it's used.
     pub const fn new() -> Self {
@@ -184,9 +200,23 @@ impl Scope {
                 drop,
             )
         } else if const { mem::needs_drop::<F>() } {
-            self.record_dropped(size, render_closure::<F>, drop_closure::<F>)
+            let (render, drop) = (render_closure::<F>, drop_closure::<F>);
+            match size {
+                32 => self.record_dropped_32(render, drop),
+                48 => self.record_dropped_48(render, drop),
+                64 => self.record_dropped_64(render, drop),
+                80 => self.record_dropped_80(render, drop),
+                _ => self.record_dropped(size, render, drop),
+            }
         } else {
-            self.record(size, render_closure::<F>)
+            let render = render_closure::<F>;
+            match size {
+                32 => self.record_32(render),
+                48 => self.record_48(render),
+                64 => self.record_64(render),
+                80 => self.record_80(render),
+                _ => self.record(size, render),
+            }
         };
         // SAFETY: `header` is ours for as long as `self` is borrowed, and
         // it's the start of memory that's sized and aligned for a
@@ -242,6 +272,13 @@ impl Scope {
         drop: DropFn,
     ) -> NonNull<Header> {
         write_header(self.take(size), render, Some(drop))
+    }
+
+    sized_records! {
+        record_32 record_dropped_32 32
+        record_48 record_dropped_48 48
+        record_64 record_dropped_64 64
+        record_80 record_dropped_80 80
     }
 
     /// Does what [`record`](Scope::record) does for a closure that's aligned
