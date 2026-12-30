@@ -3,7 +3,6 @@ use alloc::boxed::Box;
 use alloc::string::String;
 use core::fmt;
 use core::marker::PhantomData;
-use core::mem;
 use core::ptr::{self, NonNull};
 
 /// A piece of HTML that hasn't been rendered yet.
@@ -22,25 +21,29 @@ pub struct Html<'a> {
 
 type Closure<'a> = dyn Fn(&mut Buffer) + 'a;
 
+pub(crate) type RenderFn = unsafe fn(NonNull<Header>, &mut Buffer);
+pub(crate) type DropFn = unsafe fn(NonNull<Header>);
+
 /// The start of every record that an [`Html`] can point to.
 ///
 /// Both functions take the header they're in, and know what comes after it.
 pub(crate) struct Header {
-    render: unsafe fn(NonNull<Header>, &mut Buffer),
+    pub(crate) render: RenderFn,
     /// Called when the `Html` is dropped. `None` if there's nothing to drop,
     /// or if the record is dropped by something else.
-    drop: Option<unsafe fn(NonNull<Header>)>,
+    pub(crate) drop: Option<DropFn>,
 }
 
 /// A closure with a [`Header`] in front of it.
 #[repr(C)]
 pub struct Record<F> {
     header: Header,
-    closure: F,
+    pub(crate) closure: F,
 }
 
 impl<F: Fn(&mut Buffer) + Send + Sync> Record<F> {
     /// Creates a record that's dropped as a normal value, by whoever holds it.
+    #[inline]
     pub fn new(closure: F) -> Self {
         Record {
             header: Header {
@@ -51,35 +54,27 @@ impl<F: Fn(&mut Buffer) + Send + Sync> Record<F> {
         }
     }
 
-    /// Creates a record that's dropped by the `Html` pointing to it.
-    pub(crate) fn owned(closure: F) -> Self {
-        let drop = mem::needs_drop::<F>().then_some(drop_closure::<F> as _);
-        Record {
-            header: Header {
-                render: render_closure::<F>,
-                drop,
-            },
-            closure,
-        }
-    }
-
     /// Returns an `Html` that renders this record for as long as it's borrowed.
+    #[inline]
     pub fn html(&self) -> Html<'_> {
+        // The pointer is made from the whole record and not just its header,
+        // as it's also used to get to the closure.
+        let header = ptr::from_ref(self) as *mut Header;
         // SAFETY: The record outlives the borrow and has no `drop` set.
-        unsafe { Html::from_record(ptr::from_ref(self).cast_mut()) }
+        unsafe { Html::from_header(NonNull::new_unchecked(header)) }
     }
 }
 
-unsafe fn render_closure<F: Fn(&mut Buffer)>(header: NonNull<Header>, buf: &mut Buffer) {
+pub(crate) unsafe fn render_closure<F: Fn(&mut Buffer)>(header: NonNull<Header>, buf: &mut Buffer) {
     // SAFETY: This is only put into the header of a `Record<F>`, and the
     // header is at the start of it.
-    unsafe { (header.cast::<Record<F>>().as_ref().closure)(buf) }
+    unsafe { ((*(header.as_ptr() as *const Record<F>)).closure)(buf) }
 }
 
-unsafe fn drop_closure<F>(header: NonNull<Header>) {
+pub(crate) unsafe fn drop_closure<F>(header: NonNull<Header>) {
     // SAFETY: As above, and the one `Html` that owns the record is being
     // dropped.
-    unsafe { ptr::drop_in_place(&raw mut (*header.cast::<Record<F>>().as_ptr()).closure) }
+    unsafe { ptr::drop_in_place(&raw mut (*(header.as_ptr() as *mut Record<F>)).closure) }
 }
 
 /// A string of HTML with a [`Header`] in front of it.
@@ -109,14 +104,13 @@ unsafe fn render_static(header: NonNull<Header>, buf: &mut Buffer) {
 impl<'a> Html<'a> {
     /// # Safety
     ///
-    /// `record` has to stay valid for `'a`. If it's an owned one, nothing
-    /// else may drop it or point an `Html` to it.
-    pub(crate) unsafe fn from_record<F>(record: *mut Record<F>) -> Self {
+    /// `header` has to be the start of a record that stays valid for `'a`,
+    /// and the pointer has to be to the whole record. If the header has a
+    /// `drop`, nothing else may drop the record or point an `Html` to it.
+    #[inline]
+    pub(crate) unsafe fn from_header(header: NonNull<Header>) -> Self {
         Html {
-            // The pointer is to the whole record and not just to its header,
-            // as it's also used to get to the closure. SAFETY: The caller
-            // gave us a valid pointer.
-            record: unsafe { NonNull::new_unchecked(record.cast()) },
+            record: header,
             marker: PhantomData,
         }
     }
@@ -133,6 +127,16 @@ impl<'a> Html<'a> {
     /// Renders this to a string.
     pub fn render(&self) -> String {
         Render::render(self)
+    }
+
+    /// Renders this into `buf` and drops it.
+    ///
+    /// A template calls this for a component it renders on the spot. It's
+    /// one call that isn't inlined, where rendering and then dropping would
+    /// be two and some cleanup code.
+    #[doc(hidden)]
+    pub fn render_once(self, buf: &mut Buffer) {
+        self.render_to(buf);
     }
 }
 

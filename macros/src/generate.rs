@@ -68,7 +68,29 @@ fn block(nodes: &[Node], context: Context) -> TokenStream {
 fn imports() -> TokenStream {
     quote! {
         #[allow(unused_imports)]
-        use ::gaud::__private::{ViaDisplay as _, ViaRender as _, ViaText as _, ViaTextDisplay as _};
+        use ::gaud::__private::{
+            ViaDisplay as _, ViaHtml as _, ViaRender as _, ViaText as _, ViaTextDisplay as _,
+        };
+    }
+}
+
+/// How the value of a splice is handed to the code that renders it.
+#[derive(Clone, Copy)]
+enum Pass {
+    /// By reference, so that a variable can still be used afterwards.
+    Borrowed,
+    /// By value, which lets an `Html` be rendered and dropped in one call.
+    Owned,
+}
+
+impl Pass {
+    /// A call is the one kind of expression that we know makes a new value,
+    /// which nothing else can use after it's rendered.
+    fn of(expr: &syn::Expr) -> Pass {
+        match expr {
+            syn::Expr::Call(_) | syn::Expr::MethodCall(_) => Pass::Owned,
+            _ => Pass::Borrowed,
+        }
     }
 }
 
@@ -126,7 +148,7 @@ impl Generator {
         match node {
             Node::Doctype => self.html("<!DOCTYPE html>"),
             Node::Text(text) => self.text(text),
-            Node::Splice(expr) => self.splice(expr, expr.span(), context),
+            Node::Splice(expr) => self.splice(expr, expr.span(), context, Pass::of(expr)),
             Node::Block(block) => self.scoped(block, context),
             Node::Element(element) => self.element(element),
             Node::Call(call) => self.call(call),
@@ -166,13 +188,17 @@ impl Generator {
     ///
     /// The code gets `span`, so that a type that can't be rendered is
     /// reported there and not on the whole macro.
-    fn splice(&mut self, expr: &dyn ToTokens, span: Span, context: Context) {
+    fn splice(&mut self, expr: &dyn ToTokens, span: Span, context: Context, pass: Pass) {
+        let value = match pass {
+            Pass::Borrowed => quote_spanned!(span=> &(#expr)),
+            Pass::Owned => quote_spanned!(span=> #expr),
+        };
         self.code(match context {
             Context::Node => quote_spanned! {span=>
-                (&&::gaud::__private::Node(&(#expr))).__gaud_node(__gaud_buf);
+                ::gaud::__private::Node(#value).__gaud_node(__gaud_buf);
             },
             Context::Attribute => quote_spanned! {span=>
-                (&&::gaud::__private::Attr(&(#expr))).__gaud_attr(__gaud_buf);
+                ::gaud::__private::Attr(#value).__gaud_attr(__gaud_buf);
             },
         });
     }
@@ -180,7 +206,9 @@ impl Generator {
     fn value(&mut self, value: &Value) {
         match value {
             Value::Static(text) => self.text(text),
-            Value::Dynamic(expr) => self.splice(expr, expr.span(), Context::Attribute),
+            Value::Dynamic(expr) => {
+                self.splice(expr, expr.span(), Context::Attribute, Pass::Borrowed);
+            }
         }
     }
 
@@ -193,7 +221,8 @@ impl Generator {
         } = call;
         let args = args.iter();
         let children = borrowed_html(&children.0);
-        self.splice(&quote!(#callee(#(#args,)* #children)), *span, Context::Node);
+        let call = quote!(#callee(#(#args,)* #children));
+        self.splice(&call, *span, Context::Node, Pass::Owned);
     }
 
     fn element(&mut self, element: &Element) {
@@ -253,7 +282,8 @@ impl Generator {
             AttributeKind::Optional(option) => {
                 let mut inner = Generator::default();
                 inner.html(&open);
-                inner.splice(&quote!(__gaud_value), option.span(), Context::Attribute);
+                let value = quote!(__gaud_value);
+                inner.splice(&value, option.span(), Context::Attribute, Pass::Borrowed);
                 inner.html("\"");
                 let inner = inner.finish();
                 self.code(quote! {

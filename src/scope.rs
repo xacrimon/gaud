@@ -1,8 +1,9 @@
-use crate::html::Record;
+use crate::html::{DropFn, Header, Record, RenderFn, drop_closure, render_closure};
 use crate::{Buffer, Html, Render};
 use alloc::alloc::{Layout, alloc, dealloc, handle_alloc_error};
 use core::fmt;
-use core::ptr;
+use core::mem;
+use core::ptr::{self, NonNull};
 use core::sync::atomic::{AtomicIsize, AtomicPtr, Ordering};
 
 /// What everything in a chunk is aligned to. Records that need more than
@@ -160,18 +161,40 @@ impl Scope {
     }
 
     /// Creates an `Html` that calls `f` to render itself.
+    // This is compiled again for every template, so all it does is make one
+    // call that isn't generic and move the closure into place.
     #[inline]
     pub fn html<'a, F>(&'a self, f: F) -> Html<'a>
     where
         F: Fn(&mut Buffer) + Send + Sync + 'a,
     {
-        let record = self.alloc(Layout::new::<Record<F>>()).cast::<Record<F>>();
-        // SAFETY: `record` is ours for as long as `self` is borrowed, and
-        // it's sized and aligned for a `Record<F>`. The `Html` we return is
-        // the only pointer to it.
+        let size = const { size_of::<Record<F>>().next_multiple_of(ALIGN) };
+        let header = if const { align_of::<Record<F>>() > ALIGN } {
+            let drop = const {
+                if mem::needs_drop::<F>() {
+                    Some(drop_closure::<F> as DropFn)
+                } else {
+                    None
+                }
+            };
+            self.record_aligned(
+                size,
+                const { align_of::<Record<F>>() },
+                render_closure::<F>,
+                drop,
+            )
+        } else if const { mem::needs_drop::<F>() } {
+            self.record_dropped(size, render_closure::<F>, drop_closure::<F>)
+        } else {
+            self.record(size, render_closure::<F>)
+        };
+        // SAFETY: `header` is ours for as long as `self` is borrowed, and
+        // it's the start of memory that's sized and aligned for a
+        // `Record<F>`. The `Html` we return is the only pointer to it.
         unsafe {
-            record.write(Record::owned(f));
-            Html::from_record(record)
+            let record = header.as_ptr() as *mut Record<F>;
+            (&raw mut (*record).closure).write(f);
+            Html::from_header(header)
         }
     }
 
@@ -197,23 +220,56 @@ impl Scope {
         }
     }
 
-    // This isn't inlined into `html`, as it would then be copied into every
-    // template.
-    fn alloc(&self, layout: Layout) -> *mut u8 {
-        // Sizes are rounded up so that everything stays aligned to `ALIGN`.
-        let over_aligned = if layout.align() > ALIGN {
-            layout.align()
-        } else {
-            0
-        };
-        let size = (layout.size() + over_aligned).next_multiple_of(ALIGN);
+    // The three functions below are `extern "C"` because that keeps them from
+    // unwinding. A template would otherwise need code that drops what it
+    // captured in case making its record panics. Running out of memory
+    // aborts either way.
 
+    /// Takes a record of `size` bytes, which has to be a multiple of `ALIGN`,
+    /// and writes its header.
+    #[allow(improper_ctypes_definitions)]
+    extern "C" fn record(&self, size: usize, render: RenderFn) -> NonNull<Header> {
+        write_header(self.take(size), render, None)
+    }
+
+    /// Does what [`record`](Scope::record) does for a closure that has to be
+    /// dropped.
+    #[allow(improper_ctypes_definitions)]
+    extern "C" fn record_dropped(
+        &self,
+        size: usize,
+        render: RenderFn,
+        drop: DropFn,
+    ) -> NonNull<Header> {
+        write_header(self.take(size), render, Some(drop))
+    }
+
+    /// Does what [`record`](Scope::record) does for a closure that's aligned
+    /// to more than `ALIGN`.
+    #[allow(improper_ctypes_definitions)]
+    extern "C" fn record_aligned(
+        &self,
+        size: usize,
+        align: usize,
+        render: RenderFn,
+        drop: Option<DropFn>,
+    ) -> NonNull<Header> {
+        // We take enough extra to be able to move the record up to where
+        // it's aligned.
+        let start = self.take(size + align);
+        // SAFETY: `align` bytes were added for this.
+        let start = unsafe { start.add(start.align_offset(align)) };
+        write_header(start, render, drop)
+    }
+
+    /// Takes `size` bytes, which has to be a multiple of `ALIGN`.
+    #[inline]
+    fn take(&self, size: usize) -> *mut u8 {
         let mut chunk = self.chunk.load(Ordering::Acquire);
         loop {
             // SAFETY: `chunk` is the scope's, which is borrowed.
             if let Some(start) = unsafe { Chunk::take(chunk, size) } {
-                // SAFETY: `over_aligned` bytes were added for this.
-                return unsafe { start.add(start.align_offset(layout.align())) };
+                return start;
             }
             chunk = self.grow(chunk, size);
         }
@@ -245,6 +301,18 @@ impl Scope {
                 winner
             }
         }
+    }
+}
+
+/// Writes a header to `start`, which has to come from [`Scope::take`].
+#[inline]
+fn write_header(start: *mut u8, render: RenderFn, drop: Option<DropFn>) -> NonNull<Header> {
+    let header = start.cast::<Header>();
+    // SAFETY: `take` gives out at least a header's worth of memory that
+    // nobody else has, and it's never null.
+    unsafe {
+        header.write(Header { render, drop });
+        NonNull::new_unchecked(header)
     }
 }
 

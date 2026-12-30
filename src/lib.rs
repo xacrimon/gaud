@@ -52,19 +52,32 @@ pub use scope::Scope;
 #[doc(hidden)]
 pub mod __private {
     pub use crate::html::{Record, Static};
-    use crate::{Buffer, Render, Text};
+    use crate::{Buffer, Html, Render, Text};
     use core::fmt::Display;
 
-    // The two traits of each pair share a method name, and the macro calls it
-    // on `&&Node(..)`. Method lookup finds the `&Node` impl first, so `Display`
-    // is only used for types that don't implement `Render`.
-    pub struct Node<'a, T: ?Sized>(pub &'a T);
+    // The traits of each group share a method name, which the macro calls on
+    // a `Node(..)` or `Attr(..)`. Method lookup tries the receiver by value,
+    // then by `&` and then by `&mut`, and takes the first trait that fits. So
+    // an `Html` passed by value is consumed, and `Display` is only used for
+    // types that don't implement `Render`.
+    pub struct Node<T>(pub T);
+
+    pub trait ViaHtml {
+        fn __gaud_node(self, buf: &mut Buffer);
+    }
+
+    impl ViaHtml for Node<Html<'_>> {
+        #[inline]
+        fn __gaud_node(self, buf: &mut Buffer) {
+            self.0.render_once(buf);
+        }
+    }
 
     pub trait ViaRender {
         fn __gaud_node(&self, buf: &mut Buffer);
     }
 
-    impl<T: Render + ?Sized> ViaRender for &Node<'_, T> {
+    impl<T: Render> ViaRender for Node<T> {
         #[inline]
         fn __gaud_node(&self, buf: &mut Buffer) {
             self.0.render_to(buf);
@@ -72,23 +85,23 @@ pub mod __private {
     }
 
     pub trait ViaDisplay {
-        fn __gaud_node(&self, buf: &mut Buffer);
+        fn __gaud_node(&mut self, buf: &mut Buffer);
     }
 
-    impl<T: Display + ?Sized> ViaDisplay for Node<'_, T> {
+    impl<T: Display> ViaDisplay for Node<T> {
         #[inline]
-        fn __gaud_node(&self, buf: &mut Buffer) {
+        fn __gaud_node(&mut self, buf: &mut Buffer) {
             buf.push_display(&self.0);
         }
     }
 
-    pub struct Attr<'a, T: ?Sized>(pub &'a T);
+    pub struct Attr<T>(pub T);
 
     pub trait ViaText {
         fn __gaud_attr(&self, buf: &mut Buffer);
     }
 
-    impl<T: Text + ?Sized> ViaText for &Attr<'_, T> {
+    impl<T: Text> ViaText for Attr<T> {
         #[inline]
         fn __gaud_attr(&self, buf: &mut Buffer) {
             self.0.render_to(buf);
@@ -96,12 +109,12 @@ pub mod __private {
     }
 
     pub trait ViaTextDisplay {
-        fn __gaud_attr(&self, buf: &mut Buffer);
+        fn __gaud_attr(&mut self, buf: &mut Buffer);
     }
 
-    impl<T: Display + ?Sized> ViaTextDisplay for Attr<'_, T> {
+    impl<T: Display> ViaTextDisplay for Attr<T> {
         #[inline]
-        fn __gaud_attr(&self, buf: &mut Buffer) {
+        fn __gaud_attr(&mut self, buf: &mut Buffer) {
             buf.push_display(&self.0);
         }
     }

@@ -141,3 +141,51 @@ fn display_fallback_prefers_render() {
     }
     assert_eq!(html!(cx, (Loud)).render(), "<b>render</b>");
 }
+
+#[test]
+fn calls_are_spliced_by_value() {
+    struct Plain(u8);
+    impl std::fmt::Display for Plain {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "<{}>", self.0)
+        }
+    }
+    struct Page<'a> {
+        body: Html<'a>,
+    }
+    impl<'a> Page<'a> {
+        fn body(&self) -> &Html<'a> {
+            &self.body
+        }
+    }
+    fn owned() -> String {
+        "a & b".to_owned()
+    }
+    fn borrowed(text: &str) -> &str {
+        text
+    }
+    fn maybe<'a>(cx: &'a Scope, on: bool) -> Option<Html<'a>> {
+        on.then(|| html!(cx, i { "on" }))
+    }
+
+    let cx = &Scope::new();
+    let page = Page {
+        body: html!(cx, b { (owned()) }),
+    };
+    let text = String::from("x<y");
+    let (page, text) = (&page, &text);
+    let out = html!(cx,
+        (page.body()) (page.body())
+        (owned()) (borrowed(text)) (text.len()) (Plain(3)) (Plain(4).to_string())
+        (maybe(cx, true)) (maybe(cx, false))
+        a title=(owned()) data-n=(Plain(5)) { (Raw(owned())) }
+    );
+    assert_eq!(
+        out.render(),
+        "<b>a &amp; b</b><b>a &amp; b</b>a &amp; bx&lt;y3&lt;3&gt;&lt;4&gt;<i>on</i>\
+         <a title=\"a &amp; b\" data-n=\"&lt;5&gt;\">a & b</a>",
+    );
+    // What was only borrowed is still usable.
+    assert_eq!(page.body.render(), "<b>a &amp; b</b>");
+    assert_eq!(text, "x<y");
+}
