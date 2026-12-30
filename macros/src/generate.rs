@@ -69,7 +69,7 @@ fn imports() -> TokenStream {
     quote! {
         #[allow(unused_imports)]
         use ::gaud::__private::{
-            ViaDisplay as _, ViaHtml as _, ViaRender as _, ViaText as _, ViaTextDisplay as _,
+            ViaDisplay as _, ViaRender as _, ViaText as _, ViaTextDisplay as _, ViaValue as _,
         };
     }
 }

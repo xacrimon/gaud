@@ -53,23 +53,31 @@ pub use scope::Scope;
 pub mod __private {
     pub use crate::html::{Record, Static};
     use crate::{Buffer, Html, Render, Text};
+    use alloc::string::String;
     use core::fmt::Display;
 
     // The traits of each group share a method name, which the macro calls on
     // a `Node(..)` or `Attr(..)`. Method lookup tries the receiver by value,
     // then by `&` and then by `&mut`, and takes the first trait that fits. So
-    // an `Html` passed by value is consumed, and `Display` is only used for
-    // types that don't implement `Render`.
+    // an `Html` or `String` passed by value is consumed, and `Display` is only
+    // used for types that don't implement `Render`.
     pub struct Node<T>(pub T);
 
-    pub trait ViaHtml {
+    pub trait ViaValue {
         fn __gaud_node(self, buf: &mut Buffer);
     }
 
-    impl ViaHtml for Node<Html<'_>> {
+    impl ViaValue for Node<Html<'_>> {
         #[inline]
         fn __gaud_node(self, buf: &mut Buffer) {
             self.0.render_once(buf);
+        }
+    }
+
+    impl ViaValue for Node<String> {
+        #[inline]
+        fn __gaud_node(self, buf: &mut Buffer) {
+            buf.push_owned(self.0);
         }
     }
 

@@ -42,14 +42,16 @@ impl<T: AsRef<str>> Render for Raw<T> {
 }
 
 impl Render for str {
+    #[inline]
     fn render_to(&self, buf: &mut Buffer) {
         buf.push_text(self);
     }
 }
 
 impl Render for String {
+    #[inline]
     fn render_to(&self, buf: &mut Buffer) {
-        buf.push_text(self);
+        buf.push_string(self);
     }
 }
 

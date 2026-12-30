@@ -1,5 +1,6 @@
 use alloc::string::String;
 use core::fmt;
+use core::slice;
 
 /// The output that templates render into.
 ///
@@ -40,12 +41,61 @@ impl Buffer {
     ///
     /// This is an XSS hole if `html` contains anything user controlled that
     /// wasn't escaped or sanitized.
+    #[inline]
     pub fn push_unescaped(&mut self, html: &str) {
-        self.out.push_str(html);
+        // SAFETY: The pointer and length are those of a `str`.
+        unsafe { self.push_unescaped_raw(html.as_ptr(), html.len()) }
     }
 
     /// Appends `text`, escaping `&`, `<`, `>` and `"`.
+    #[inline]
     pub fn push_text(&mut self, text: &str) {
+        // SAFETY: The pointer and length are those of a `str`.
+        unsafe { self.push_text_raw(text.as_ptr(), text.len()) }
+    }
+
+    /// Appends `text` escaped and drops it.
+    ///
+    /// A template calls this for a `String` that a call gave it, which
+    /// saves it the code to free the string.
+    #[doc(hidden)]
+    #[inline(never)]
+    pub fn push_owned(&mut self, text: String) {
+        self.escape(&text);
+    }
+
+    // The functions below are `extern "C"` because that keeps them from
+    // unwinding, so a template that holds on to something while it calls them
+    // doesn't need cleanup code for it. The strings are passed as a pointer
+    // and a length since a `&str` gets copied around at every call in an
+    // unoptimized build.
+
+    /// # Safety
+    ///
+    /// `html` and `len` have to be the parts of a `str`.
+    unsafe extern "C" fn push_unescaped_raw(&mut self, html: *const u8, len: usize) {
+        // SAFETY: The caller gave us the parts of a `str`.
+        let html = unsafe { str::from_utf8_unchecked(slice::from_raw_parts(html, len)) };
+        self.out.push_str(html);
+    }
+
+    /// # Safety
+    ///
+    /// `text` and `len` have to be the parts of a `str`.
+    unsafe extern "C" fn push_text_raw(&mut self, text: *const u8, len: usize) {
+        // SAFETY: The caller gave us the parts of a `str`.
+        self.escape(unsafe { str::from_utf8_unchecked(slice::from_raw_parts(text, len)) });
+    }
+
+    /// Does what [`push_text`](Buffer::push_text) does. Taking the `String`
+    /// keeps a template from having to load what it points to.
+    #[allow(improper_ctypes_definitions)]
+    pub(crate) extern "C" fn push_string(&mut self, text: &String) {
+        self.escape(text);
+    }
+
+    #[inline]
+    fn escape(&mut self, text: &str) {
         // All four are below 64, so one shift tests for them.
         const SPECIAL: u64 = 1 << b'&' | 1 << b'<' | 1 << b'>' | 1 << b'"';
 
@@ -79,7 +129,7 @@ impl Buffer {
         let _ = fmt::Write::write_fmt(self, format_args!("{value}"));
     }
 
-    pub(crate) fn push_u64(&mut self, mut n: u64) {
+    pub(crate) extern "C" fn push_u64(&mut self, mut n: u64) {
         let mut digits = [0u8; 20];
         let mut i = digits.len();
         loop {
@@ -95,7 +145,7 @@ impl Buffer {
             .push_str(unsafe { str::from_utf8_unchecked(&digits[i..]) });
     }
 
-    pub(crate) fn push_i64(&mut self, n: i64) {
+    pub(crate) extern "C" fn push_i64(&mut self, n: i64) {
         if n < 0 {
             self.out.push('-');
         }
@@ -105,7 +155,7 @@ impl Buffer {
 
 impl fmt::Write for Buffer {
     fn write_str(&mut self, s: &str) -> fmt::Result {
-        self.push_text(s);
+        self.escape(s);
         Ok(())
     }
 }
