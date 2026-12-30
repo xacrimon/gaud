@@ -94,6 +94,96 @@ impl Buffer {
         self.escape(text);
     }
 
+    // The functions below push a piece of HTML and then a value, which is
+    // what a template does for a splice that has markup in front of it. One
+    // call for both is less code in the template than two.
+
+    #[inline]
+    pub(crate) fn push_text_after(&mut self, html: &str, text: &str) {
+        // SAFETY: The pointers and lengths are those of two `str`s.
+        unsafe { self.push_text_after_raw(html.as_ptr(), html.len(), text.as_ptr(), text.len()) }
+    }
+
+    #[inline]
+    pub(crate) fn push_string_after(&mut self, html: &str, text: &String) {
+        // SAFETY: The pointer and length are those of a `str`.
+        unsafe { self.push_string_after_raw(html.as_ptr(), html.len(), text) }
+    }
+
+    #[inline]
+    pub(crate) fn push_u64_after(&mut self, html: &str, n: u64) {
+        // SAFETY: The pointer and length are those of a `str`.
+        unsafe { self.push_u64_after_raw(html.as_ptr(), html.len(), n) }
+    }
+
+    #[inline]
+    pub(crate) fn push_i64_after(&mut self, html: &str, n: i64) {
+        // SAFETY: The pointer and length are those of a `str`.
+        unsafe { self.push_i64_after_raw(html.as_ptr(), html.len(), n) }
+    }
+
+    #[inline(never)]
+    pub(crate) fn push_owned_after(&mut self, html: &str, text: String) {
+        self.out.push_str(html);
+        self.escape(&text);
+    }
+
+    pub(crate) fn push_display_after(&mut self, html: &str, value: &dyn fmt::Display) {
+        self.out.push_str(html);
+        self.push_display(value);
+    }
+
+    /// # Safety
+    ///
+    /// `html` and `html_len` have to be the parts of a `str`, and so do
+    /// `text` and `len`.
+    unsafe extern "C" fn push_text_after_raw(
+        &mut self,
+        html: *const u8,
+        html_len: usize,
+        text: *const u8,
+        len: usize,
+    ) {
+        // SAFETY: The caller gave us the parts of two `str`s.
+        unsafe {
+            self.push_unescaped_raw(html, html_len);
+            self.push_text_raw(text, len);
+        }
+    }
+
+    /// # Safety
+    ///
+    /// `html` and `len` have to be the parts of a `str`.
+    #[allow(improper_ctypes_definitions)]
+    unsafe extern "C" fn push_string_after_raw(
+        &mut self,
+        html: *const u8,
+        len: usize,
+        text: &String,
+    ) {
+        // SAFETY: The caller gave us the parts of a `str`.
+        unsafe { self.push_unescaped_raw(html, len) };
+        self.escape(text);
+    }
+
+    /// # Safety
+    ///
+    /// `html` and `len` have to be the parts of a `str`.
+    unsafe extern "C" fn push_u64_after_raw(&mut self, html: *const u8, len: usize, n: u64) {
+        // SAFETY: The caller gave us the parts of a `str`.
+        unsafe { self.push_unescaped_raw(html, len) };
+        self.push_u64(n);
+    }
+
+    /// # Safety
+    ///
+    /// `html` and `len` have to be the parts of a `str`.
+    unsafe extern "C" fn push_i64_after_raw(&mut self, html: *const u8, len: usize, n: i64) {
+        // SAFETY: The caller gave us the parts of a `str`.
+        unsafe { self.push_unescaped_raw(html, len) };
+        self.push_i64(n);
+    }
+
     // This is one function that isn't inlined, as it's too much code to have
     // a copy of in everything that pushes text.
     #[inline(never)]

@@ -155,8 +155,9 @@ pub mod __private {
         }
     }
 
-    // The traits of each group share a method name, which the macro calls on
-    // a `Node(..)` or `Attr(..)`. Method lookup tries the receiver by value,
+    // The traits of each group share their method names, which the macro
+    // calls on a `Node(..)` or `Attr(..)`. The one ending in `after` is for
+    // a splice with markup in front of it, which it's given to push first. Method lookup tries the receiver by value,
     // then by `&` and then by `&mut`, and takes the first trait that fits. So
     // an `Html` or `String` passed by value is consumed, and `Display` is only
     // used for types that don't implement `Render`.
@@ -164,12 +165,18 @@ pub mod __private {
 
     pub trait ViaValue {
         fn __gaud_node(self, buf: &mut Buffer);
+        fn __gaud_node_after(self, buf: &mut Buffer, html: &str);
     }
 
     impl ViaValue for Node<Html<'_>> {
         #[inline]
         fn __gaud_node(self, buf: &mut Buffer) {
             self.0.render_once(buf);
+        }
+
+        #[inline]
+        fn __gaud_node_after(self, buf: &mut Buffer, html: &str) {
+            self.0.render_once_after(buf, html);
         }
     }
 
@@ -178,10 +185,16 @@ pub mod __private {
         fn __gaud_node(self, buf: &mut Buffer) {
             buf.push_owned(self.0);
         }
+
+        #[inline]
+        fn __gaud_node_after(self, buf: &mut Buffer, html: &str) {
+            buf.push_owned_after(html, self.0);
+        }
     }
 
     pub trait ViaRender {
         fn __gaud_node(&self, buf: &mut Buffer);
+        fn __gaud_node_after(&self, buf: &mut Buffer, html: &str);
     }
 
     impl<T: Render> ViaRender for Node<T> {
@@ -189,10 +202,16 @@ pub mod __private {
         fn __gaud_node(&self, buf: &mut Buffer) {
             self.0.render_to(buf);
         }
+
+        #[inline]
+        fn __gaud_node_after(&self, buf: &mut Buffer, html: &str) {
+            self.0.__gaud_render_after(buf, html);
+        }
     }
 
     pub trait ViaDisplay {
         fn __gaud_node(&mut self, buf: &mut Buffer);
+        fn __gaud_node_after(&mut self, buf: &mut Buffer, html: &str);
     }
 
     impl<T: Display> ViaDisplay for Node<T> {
@@ -200,12 +219,18 @@ pub mod __private {
         fn __gaud_node(&mut self, buf: &mut Buffer) {
             buf.push_display(&self.0);
         }
+
+        #[inline]
+        fn __gaud_node_after(&mut self, buf: &mut Buffer, html: &str) {
+            buf.push_display_after(html, &self.0);
+        }
     }
 
     pub struct Attr<T>(pub T);
 
     pub trait ViaText {
         fn __gaud_attr(&self, buf: &mut Buffer);
+        fn __gaud_attr_after(&self, buf: &mut Buffer, html: &str);
     }
 
     impl<T: Text> ViaText for Attr<T> {
@@ -213,16 +238,27 @@ pub mod __private {
         fn __gaud_attr(&self, buf: &mut Buffer) {
             self.0.render_to(buf);
         }
+
+        #[inline]
+        fn __gaud_attr_after(&self, buf: &mut Buffer, html: &str) {
+            self.0.__gaud_render_after(buf, html);
+        }
     }
 
     pub trait ViaTextDisplay {
         fn __gaud_attr(&mut self, buf: &mut Buffer);
+        fn __gaud_attr_after(&mut self, buf: &mut Buffer, html: &str);
     }
 
     impl<T: Display> ViaTextDisplay for Attr<T> {
         #[inline]
         fn __gaud_attr(&mut self, buf: &mut Buffer) {
             buf.push_display(&self.0);
+        }
+
+        #[inline]
+        fn __gaud_attr_after(&mut self, buf: &mut Buffer, html: &str) {
+            buf.push_display_after(html, &self.0);
         }
     }
 }

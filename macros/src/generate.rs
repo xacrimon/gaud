@@ -2,6 +2,7 @@ use crate::ast::*;
 use proc_macro2::{Span, TokenStream};
 use quote::{ToTokens, quote, quote_spanned};
 use syn::spanned::Spanned;
+use syn::visit::{self, Visit};
 
 pub fn html(fragment: &Fragment) -> syn::Result<TokenStream> {
     let mut generator = Generator::default();
@@ -67,7 +68,14 @@ pub fn html_to(write: &Write) -> syn::Result<TokenStream> {
     }
     let buffer = &write.buffer;
     let imports = imports();
-    let code = block(&write.template.0, Context::Node);
+    // What's spliced in is run right in the caller's function here, so it
+    // can leave it with a `?`.
+    let mut generator = Generator {
+        can_leave: true,
+        ..Generator::default()
+    };
+    generator.nodes(&write.template.0, Context::Node);
+    let code = generator.finish();
     Ok(quote!({
         let __gaud_buf: &mut ::gaud::Buffer = #buffer;
         #imports
@@ -123,13 +131,6 @@ fn first_call_in_if(conditional: &If) -> Option<Span> {
     })
 }
 
-/// Returns the statements that render `nodes`.
-fn block(nodes: &[Node], context: Context) -> TokenStream {
-    let mut generator = Generator::default();
-    generator.nodes(nodes, context);
-    generator.finish()
-}
-
 /// The traits that the code for a splice calls its methods through.
 fn imports() -> TokenStream {
     quote! {
@@ -178,9 +179,37 @@ impl Pass {
 struct Generator {
     code: TokenStream,
     tail: String,
+    /// Whether the code is put where a splice can leave the function it's
+    /// in, which isn't so for the closure of an `html!`.
+    can_leave: bool,
 }
 
 impl Generator {
+    /// Returns a generator for code that's nested in what this one makes.
+    fn nested(&self) -> Generator {
+        Generator {
+            can_leave: self.can_leave,
+            ..Generator::default()
+        }
+    }
+
+    /// Returns the statements that render `nodes`.
+    fn block(&self, nodes: &[Node], context: Context) -> TokenStream {
+        let mut generator = self.nested();
+        generator.nodes(nodes, context);
+        generator.finish()
+    }
+
+    /// Whether the markup in front of a splice of `expr` can be pushed by
+    /// the call that renders it.
+    ///
+    /// That call is made after `expr` is evaluated. If `expr` leaves the
+    /// function, as `(text.parse::<u32>()?)` can in an `html_to!`, the
+    /// markup has to be in the buffer by then like the rest before it.
+    fn fuses(&self, expr: &syn::Expr) -> bool {
+        !self.can_leave || !leaves(expr)
+    }
+
     fn html(&mut self, html: &str) {
         self.tail.push_str(html);
     }
@@ -224,23 +253,29 @@ impl Generator {
         match node {
             Node::Doctype => self.html("<!DOCTYPE html>"),
             Node::Text(text) => self.text(text),
-            Node::Splice(expr) => self.splice(expr, expr.span(), context, Pass::of(expr)),
+            Node::Splice(expr) => {
+                let fuse = self.fuses(expr);
+                self.splice(expr, expr.span(), context, Pass::of(expr), fuse);
+            }
             Node::Block(block) => self.scoped(block, context),
             Node::Element(element) => self.element(element),
             Node::Call(call) => self.call(call),
-            Node::If(conditional) => self.code(if_(conditional, context)),
+            Node::If(conditional) => {
+                let code = self.if_(conditional, context);
+                self.code(code);
+            }
             Node::For(For { pat, iter, body }) => {
-                let body = block(&body.0, context);
+                let body = self.block(&body.0, context);
                 self.code(quote!(for #pat in #iter { #body }));
             }
             Node::While(While { cond, body }) => {
-                let body = block(&body.0, context);
+                let body = self.block(&body.0, context);
                 self.code(quote!(while #cond { #body }));
             }
             Node::Match(Match { scrutinee, arms }) => {
                 let arms = arms.iter().map(|Arm { pat, guard, body }| {
                     let guard = guard.as_ref().map(|guard| quote!(if #guard));
-                    let body = block(&body.0, context);
+                    let body = self.block(&body.0, context);
                     quote!(#pat #guard => { #body })
                 });
                 self.code(quote!(match #scrutinee { #(#arms)* }));
@@ -253,7 +288,7 @@ impl Generator {
     /// `@let` among them that would otherwise leak into what comes after.
     fn scoped(&mut self, nodes: &Block, context: Context) {
         if nodes.0.iter().any(|node| matches!(node, Node::Let(_))) {
-            let body = block(&nodes.0, context);
+            let body = self.block(&nodes.0, context);
             self.code(quote!({ #body }));
         } else {
             self.nodes(&nodes.0, context);
@@ -263,18 +298,37 @@ impl Generator {
     /// Generates code that renders the value of `expr`.
     ///
     /// The code gets `span`, so that a type that can't be rendered is
-    /// reported there and not on the whole macro.
-    fn splice(&mut self, expr: &dyn ToTokens, span: Span, context: Context, pass: Pass) {
+    /// reported there and not on the whole macro. With `fuse`, the markup
+    /// in front of the splice is pushed by the call that renders it, which
+    /// saves the call to push it.
+    fn splice(
+        &mut self,
+        expr: &dyn ToTokens,
+        span: Span,
+        context: Context,
+        pass: Pass,
+        fuse: bool,
+    ) {
+        if !fuse {
+            self.flush();
+        }
         let value = match pass {
             Pass::Borrowed => quote_spanned!(span=> &(#expr)),
             Pass::Owned => quote_spanned!(span=> #expr),
         };
-        self.code(match context {
-            Context::Node => quote_spanned! {span=>
+        let html = std::mem::take(&mut self.tail);
+        self.code.extend(match (context, html.is_empty()) {
+            (Context::Node, true) => quote_spanned! {span=>
                 ::gaud::__private::Node(#value).__gaud_node(__gaud_buf);
             },
-            Context::Attribute => quote_spanned! {span=>
+            (Context::Node, false) => quote_spanned! {span=>
+                ::gaud::__private::Node(#value).__gaud_node_after(__gaud_buf, #html);
+            },
+            (Context::Attribute, true) => quote_spanned! {span=>
                 ::gaud::__private::Attr(#value).__gaud_attr(__gaud_buf);
+            },
+            (Context::Attribute, false) => quote_spanned! {span=>
+                ::gaud::__private::Attr(#value).__gaud_attr_after(__gaud_buf, #html);
             },
         });
     }
@@ -283,7 +337,8 @@ impl Generator {
         match value {
             Value::Static(text) => self.text(text),
             Value::Dynamic(expr) => {
-                self.splice(expr, expr.span(), Context::Attribute, Pass::Borrowed);
+                let fuse = self.fuses(expr);
+                self.splice(expr, expr.span(), Context::Attribute, Pass::Borrowed, fuse);
             }
         }
     }
@@ -365,10 +420,16 @@ impl Generator {
                 self.html("\"");
             }
             AttributeKind::Optional(option) => {
-                let mut inner = Generator::default();
+                let mut inner = self.nested();
                 inner.html(&open);
                 let value = quote!(__gaud_value);
-                inner.splice(&value, option.span(), Context::Attribute, Pass::Borrowed);
+                inner.splice(
+                    &value,
+                    option.span(),
+                    Context::Attribute,
+                    Pass::Borrowed,
+                    true,
+                );
                 inner.html("\"");
                 let inner = inner.finish();
                 self.code(quote! {
@@ -384,30 +445,56 @@ impl Generator {
         let Some(condition) = condition else {
             return f(self);
         };
-        let mut inner = Generator::default();
+        let mut inner = self.nested();
         f(&mut inner);
         let inner = inner.finish();
         self.code(quote!(if #condition { #inner }));
     }
+
+    fn if_(&self, conditional: &If, context: Context) -> TokenStream {
+        let If {
+            cond,
+            then,
+            otherwise,
+        } = conditional;
+        let then = self.block(&then.0, context);
+        let otherwise = match otherwise {
+            None => None,
+            Some(Else::If(next)) => {
+                let next = self.if_(next, context);
+                Some(quote!(else #next))
+            }
+            Some(Else::Block(body)) => {
+                let body = self.block(&body.0, context);
+                Some(quote!(else { #body }))
+            }
+        };
+        quote!(if #cond { #then } #otherwise)
+    }
 }
 
-fn if_(conditional: &If, context: Context) -> TokenStream {
-    let If {
-        cond,
-        then,
-        otherwise,
-    } = conditional;
-    let then = block(&then.0, context);
-    let otherwise = match otherwise {
-        None => None,
-        Some(Else::If(next)) => {
-            let next = if_(next, context);
-            Some(quote!(else #next))
+/// Whether evaluating `expr` can leave the function it's in. A macro counts
+/// as we can't see what it expands to.
+fn leaves(expr: &syn::Expr) -> bool {
+    struct Leaves(bool);
+
+    impl<'ast> Visit<'ast> for Leaves {
+        fn visit_expr(&mut self, expr: &'ast syn::Expr) {
+            use syn::Expr::*;
+            match expr {
+                Try(_) | Return(_) | Break(_) | Continue(_) | Await(_) | Yield(_) | Macro(_) => {
+                    self.0 = true;
+                }
+                _ => visit::visit_expr(self, expr),
+            }
         }
-        Some(Else::Block(body)) => {
-            let body = block(&body.0, context);
-            Some(quote!(else { #body }))
+
+        fn visit_macro(&mut self, _: &'ast syn::Macro) {
+            self.0 = true;
         }
-    };
-    quote!(if #cond { #then } #otherwise)
+    }
+
+    let mut leaves = Leaves(false);
+    leaves.visit_expr(expr);
+    leaves.0
 }

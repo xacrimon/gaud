@@ -197,6 +197,14 @@ impl<'a> Html<'a> {
         self.render_to(buf);
     }
 
+    /// Appends `html` to `buf` as it is, then renders this into it and
+    /// drops it.
+    #[doc(hidden)]
+    pub fn render_once_after(self, buf: &mut Buffer, html: &str) {
+        buf.push_unescaped(html);
+        self.render_to(buf);
+    }
+
     fn header(&self) -> NonNull<Header> {
         // SAFETY: Taking the bit out gives back the address of the record.
         self.record
@@ -222,6 +230,11 @@ impl Render for Html<'_> {
         // SAFETY: The record is valid for as long as we are, and `render` is
         // the one that was put there for it.
         unsafe { (header.as_ref().render)(header, buf) }
+    }
+
+    fn __gaud_render_after(&self, buf: &mut Buffer, html: &str) {
+        buf.push_unescaped(html);
+        self.render_to(buf);
     }
 }
 

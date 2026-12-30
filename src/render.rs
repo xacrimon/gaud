@@ -20,6 +20,18 @@ pub trait Render {
         self.render_to(&mut buf);
         buf.into_string()
     }
+
+    /// Appends `html` as it is and then this value.
+    ///
+    /// A template calls this for a splice that has markup in front of it.
+    /// Types that can do both in one call implement it, which is less code
+    /// in the template than two calls.
+    #[doc(hidden)]
+    #[inline]
+    fn __gaud_render_after(&self, buf: &mut Buffer, html: &str) {
+        buf.push_unescaped(html);
+        self.render_to(buf);
+    }
 }
 
 /// Marks a [`Render`] type that only writes escaped text, never markup.
@@ -46,12 +58,22 @@ impl Render for str {
     fn render_to(&self, buf: &mut Buffer) {
         buf.push_text(self);
     }
+
+    #[inline]
+    fn __gaud_render_after(&self, buf: &mut Buffer, html: &str) {
+        buf.push_text_after(html, self);
+    }
 }
 
 impl Render for String {
     #[inline]
     fn render_to(&self, buf: &mut Buffer) {
         buf.push_string(self);
+    }
+
+    #[inline]
+    fn __gaud_render_after(&self, buf: &mut Buffer, html: &str) {
+        buf.push_string_after(html, self);
     }
 }
 
@@ -92,6 +114,11 @@ impl<B: Render + ToOwned + ?Sized> Render for Cow<'_, B> {
     fn render_to(&self, buf: &mut Buffer) {
         (**self).render_to(buf);
     }
+
+    #[inline]
+    fn __gaud_render_after(&self, buf: &mut Buffer, html: &str) {
+        (**self).__gaud_render_after(buf, html);
+    }
 }
 
 macro_rules! via_deref {
@@ -100,6 +127,11 @@ macro_rules! via_deref {
             #[inline]
             fn render_to(&self, buf: &mut Buffer) {
                 (**self).render_to(buf);
+            }
+
+            #[inline]
+            fn __gaud_render_after(&self, buf: &mut Buffer, html: &str) {
+                (**self).__gaud_render_after(buf, html);
             }
         }
 
@@ -110,18 +142,23 @@ macro_rules! via_deref {
 via_deref!(&T &mut T Box<T> Rc<T> Arc<T>);
 
 macro_rules! via_int {
-    ($push:ident as $wide:ty: $($ty:ty)*) => {$(
+    ($push:ident $push_after:ident as $wide:ty: $($ty:ty)*) => {$(
         impl Render for $ty {
             #[inline]
             fn render_to(&self, buf: &mut Buffer) {
                 buf.$push(*self as $wide);
             }
+
+            #[inline]
+            fn __gaud_render_after(&self, buf: &mut Buffer, html: &str) {
+                buf.$push_after(html, *self as $wide);
+            }
         }
     )*};
 }
 
-via_int!(push_u64 as u64: u8 u16 u32 u64 usize);
-via_int!(push_i64 as i64: i8 i16 i32 i64 isize);
+via_int!(push_u64 push_u64_after as u64: u8 u16 u32 u64 usize);
+via_int!(push_i64 push_i64_after as i64: i8 i16 i32 i64 isize);
 
 macro_rules! via_display {
     ($($ty:ty)*) => {$(
