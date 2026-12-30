@@ -23,7 +23,7 @@ fn card<'a>(cx: &'a Scope, item: &'a Item) -> Html<'a> {
 
 #[component]
 fn panel(cx: &Scope, title: &str, body: Html) -> Html {
-    html! { section { h1 { (title) } (body) } }
+    html! { cx, section { h1 { (title) } (body) } }
 }
 
 fn item() -> Item {

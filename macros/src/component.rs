@@ -1,11 +1,11 @@
-//! `#[component]`, which turns one function into the two that a component is
-//! made of.
+//! `#[component]`, which adds a second function next to the one it's on.
 //!
-//! The first keeps the name and returns an `Html`, for when the component is
-//! needed as a value. The second is what templates call for `@name(..)`. It
-//! runs the statements of the body and returns the template as a closure,
-//! which the template that called it renders right away. The first puts
-//! that same closure into the scope, so the template is only compiled once.
+//! The function itself returns an `Html`, for when the component is needed
+//! as a value. The one that's added is what templates call for `@name(..)`.
+//! It runs the statements of the body and returns the template as a
+//! closure, which the template that called it renders right away. The first
+//! function becomes one that puts that same closure into the scope, so the
+//! template is only compiled once.
 
 use crate::ast::Fragment;
 use crate::generate;
@@ -138,35 +138,23 @@ pub fn expand(function: ItemFn) -> Result<TokenStream> {
                 #context_name: #context_type,
                 #(#patterns: #types,)*
             ) -> #returns_template #where_clause {
-                let __gaud_cx = #context_name;
                 #(#statements)*
-                move |__gaud_buf: &mut ::gaud::Buffer| #code
+                #code
             }
         });
     }
 
-    // Otherwise the body picks between several templates, or it's `async`.
-    // Each template in it is made into an `Html`, and that's what's rendered
-    // where the component is used in place.
-    let mut returns = Returns::default();
-    returns.visit_block_mut(&mut body);
-    if let Some(err) = returns.error {
-        return Err(err);
-    }
-    value_of_tail(&mut body)?;
-    let statements = &body.stmts;
+    // Otherwise the body picks between several templates, gets its `Html`
+    // from somewhere else, or it's `async`. The function is left as it is,
+    // and what it returns is rendered where the component is used in place.
     let value = quote! {
         #(#docs)*
         #(#attrs)*
-        #[allow(unused_braces)]
         #vis #asyncness fn #name #generics(
             #receiver
             #context_name: #context_type,
             #(#patterns: #types,)*
-        ) -> #html #where_clause {
-            let __gaud_cx = #context_name;
-            #(#statements)*
-        }
+        ) -> #html #where_clause #body
     };
     if asyncness.is_some() {
         // A template can't wait for anything, so there's nothing for one to
@@ -231,7 +219,7 @@ impl VisitMut for Elided<'_> {
 }
 
 /// If `body` ends in a template and returns nowhere else, takes the template
-/// off its end and returns the code that renders it.
+/// off its end and returns an expression for the closure that renders it.
 fn only_template(body: &mut Block) -> Result<Option<TokenStream>> {
     let mac = match body.stmts.last() {
         Some(Stmt::Expr(Expr::Macro(tail), None)) if is_html(&tail.mac) => &tail.mac,
@@ -240,48 +228,31 @@ fn only_template(body: &mut Block) -> Result<Option<TokenStream>> {
         _ => return Ok(None),
     };
     let fragment: Fragment = mac.parse_body()?;
-    let code = named(mac, generate::component_body(&fragment.template));
+    let closure = generate::template(&fragment)?;
+    // The macro is still named, so that it counts as used where it was
+    // imported.
+    let path = &mac.path;
+    let code = quote!({
+        #[allow(unused_imports)]
+        use #path as _;
+        #closure
+    });
 
-    let mut returns = Returns {
-        rewrite: false,
-        ..Returns::default()
-    };
+    let mut returns = Returns(false);
     returns.visit_block_mut(body);
-    if returns.found {
+    if returns.0 {
         return Ok(None);
     }
     body.stmts.pop();
     Ok(Some(code))
 }
 
-/// Finds every `return html` in a body, and turns the template of each into
-/// an `Html` unless it's told not to.
-struct Returns {
-    rewrite: bool,
-    found: bool,
-    /// The first error that rewriting one of them ran into.
-    error: Option<Error>,
-}
-
-impl Default for Returns {
-    fn default() -> Self {
-        Returns {
-            rewrite: true,
-            found: false,
-            error: None,
-        }
-    }
-}
+/// Finds out whether a body has a `return` with a value in it.
+struct Returns(bool);
 
 impl VisitMut for Returns {
     fn visit_expr_return_mut(&mut self, ret: &mut syn::ExprReturn) {
-        let Some(value) = &mut ret.expr else { return };
-        self.found = true;
-        if self.rewrite
-            && let Err(err) = value_of(value)
-        {
-            self.error.get_or_insert(err);
-        }
+        self.0 |= ret.expr.is_some();
     }
 
     // A `return` in any of these doesn't return from the component.
@@ -290,73 +261,9 @@ impl VisitMut for Returns {
     fn visit_item_mut(&mut self, _: &mut syn::Item) {}
 }
 
-/// Rewrites the templates that `block` can end with into the `Html` of each.
-fn value_of_tail(block: &mut Block) -> Result<()> {
-    match block.stmts.last_mut() {
-        Some(Stmt::Expr(tail, None)) => value_of(tail),
-        // A macro with braces at the end of a block is a statement.
-        Some(Stmt::Macro(statement))
-            if statement.semi_token.is_none() && is_html(&statement.mac) =>
-        {
-            let html = html(&statement.mac)?;
-            *block.stmts.last_mut().unwrap() = Stmt::Expr(Expr::Verbatim(html), None);
-            Ok(())
-        }
-        // This is a block that ends in something like a `return`.
-        Some(Stmt::Expr(_, Some(_))) => Ok(()),
-        _ => Err(Error::new(
-            block.span(),
-            "this has to end with the `Html` that the component returns",
-        )),
-    }
-}
-
-/// Rewrites the templates that the value of an expression can be into the
-/// `Html` of each. Anything else is taken to be an `Html` already.
-fn value_of(value: &mut Expr) -> Result<()> {
-    match value {
-        Expr::Macro(mac) if is_html(&mac.mac) => *value = Expr::Verbatim(html(&mac.mac)?),
-        Expr::Paren(paren) => value_of(&mut paren.expr)?,
-        Expr::Group(group) => value_of(&mut group.expr)?,
-        Expr::Block(block) if block.label.is_none() => value_of_tail(&mut block.block)?,
-        Expr::If(conditional) => {
-            value_of_tail(&mut conditional.then_branch)?;
-            match &mut conditional.else_branch {
-                Some((_, otherwise)) => value_of(otherwise)?,
-                None => return Err(Error::new(conditional.span(), "this needs an `else`")),
-            }
-        }
-        Expr::Match(matching) => {
-            for arm in &mut matching.arms {
-                value_of(&mut arm.body)?;
-            }
-        }
-        _ => {}
-    }
-    Ok(())
-}
-
 fn is_html(mac: &Macro) -> bool {
     mac.path
         .segments
         .last()
         .is_some_and(|last| last.ident == "html")
-}
-
-/// Returns an expression for the `Html` of the template of an `html!`.
-fn html(mac: &Macro) -> Result<TokenStream> {
-    // A scope is allowed here but not needed, as the component has its own.
-    let fragment: Fragment = mac.parse_body()?;
-    Ok(named(mac, generate::html_in_context(&fragment.template)))
-}
-
-/// Wraps what an `html!` was turned into so that the macro is still named,
-/// which makes it count as used where it was imported.
-fn named(mac: &Macro, code: TokenStream) -> TokenStream {
-    let path = &mac.path;
-    quote!({
-        #[allow(unused_imports)]
-        use #path as _;
-        #code
-    })
 }

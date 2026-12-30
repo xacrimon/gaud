@@ -16,9 +16,7 @@ pub fn html(fragment: &Fragment) -> syn::Result<TokenStream> {
         return Ok(quote!({ #(let _ = &#scope;)* #html }));
     }
     let Some(scope) = scope else {
-        let message = "a template with dynamic parts needs a scope to keep \
-                       what it captures, as in `html!(cx, ..)`";
-        return Err(syn::Error::new(Span::call_site(), message));
+        return Err(no_scope());
     };
 
     let imports = imports();
@@ -42,25 +40,6 @@ pub fn html(fragment: &Fragment) -> syn::Result<TokenStream> {
 /// given, which is a scope or a context with one in it.
 fn scope_of() -> TokenStream {
     quote!(<_ as ::gaud::__private::Hand<::gaud::Scope>>::hand)
-}
-
-/// Returns an expression for the `Html` of `template`, in a place where
-/// `__gaud_cx` is the context.
-pub fn html_in_context(template: &Template) -> TokenStream {
-    let mut generator = Generator::default();
-    generator.nodes(&template.0, Context::Node);
-    if generator.code.is_empty() {
-        return static_html(&generator.tail);
-    }
-    let imports = imports();
-    let code = generator.finish();
-    let scope_of = scope_of();
-    quote! {
-        ::gaud::Scope::html(#scope_of(__gaud_cx), move |__gaud_buf: &mut ::gaud::Buffer| {
-            #imports
-            #code
-        })
-    }
 }
 
 /// Returns an expression for an `Html` of a constant string.
@@ -96,13 +75,28 @@ pub fn html_to(write: &Write) -> syn::Result<TokenStream> {
     }))
 }
 
-/// Returns a block that renders `template` into `__gaud_buf`, for the closure
-/// that a component gives as its template. It expects `__gaud_cx` to be the
-/// context.
-pub fn component_body(template: &Template) -> TokenStream {
+/// Returns an expression for the closure that renders the template of an
+/// `html!`, which is what a component gives as its template.
+pub fn template(fragment: &Fragment) -> syn::Result<TokenStream> {
+    let mut generator = Generator::default();
+    generator.nodes(&fragment.template.0, Context::Node);
+    let is_static = generator.code.is_empty();
     let imports = imports();
-    let code = block(&template.0, Context::Node);
-    quote!({ #imports #code })
+    let code = generator.finish();
+    let closure = quote!(move |__gaud_buf: &mut ::gaud::Buffer| { #imports #code });
+
+    match &fragment.scope {
+        // The context is what the components in the template are handed.
+        Some(scope) => Ok(quote!(match #scope { __gaud_cx => #closure })),
+        None if is_static => Ok(closure),
+        None => Err(no_scope()),
+    }
+}
+
+fn no_scope() -> syn::Error {
+    let message = "a template with dynamic parts needs a scope to keep \
+                   what it captures, as in `html!(cx, ..)`";
+    syn::Error::new(Span::call_site(), message)
 }
 
 fn has_call(nodes: &[Node]) -> bool {

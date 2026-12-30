@@ -14,12 +14,12 @@
 //!
 //! #[component]
 //! fn panel(cx: &Scope, title: &str, body: Html) -> Html {
-//!     html! {
+//!     html!(cx,
 //!         section.panel {
 //!             h2 { (title) }
 //!             (body)
 //!         }
-//!     }
+//!     )
 //! }
 //!
 //! let names = ["Lyra", "Bon Bon"];
@@ -60,7 +60,7 @@ pub use buffer::Buffer;
 /// #[component]
 /// fn card(cx: &Scope, title: &str, body: Html) -> Html {
 ///     let title = title.to_uppercase();
-///     html! { div.card { h2 { (title) } (body) } }
+///     html!(cx, div.card { h2 { (title) } (body) })
 /// }
 /// ```
 ///

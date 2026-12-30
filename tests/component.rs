@@ -21,12 +21,13 @@ const CARD: &str = "<div class=\"card\" id=\"i7\"><h2>Lyra &lt;3</h2>\
 
 #[component]
 fn badge(cx: &Scope, tag: &str) -> Html {
-    html! { span.badge { (tag) } }
+    html! { cx, span.badge { (tag) } }
 }
 
 #[component]
 fn card(cx: &Scope, item: &Item) -> Html {
     html! {
+        cx,
         div.card id={ "i" (item.id) } {
             h2 { (item.name) }
             @for tag in &item.tags { @badge(tag) }
@@ -36,13 +37,13 @@ fn card(cx: &Scope, item: &Item) -> Html {
 
 #[component]
 fn panel(cx: &Scope, title: &str, body: Html) -> Html {
-    html! { section { h1 { (title) } (body) } }
+    html! { cx, section { h1 { (title) } (body) } }
 }
 
 /// A component with a doc comment and nothing dynamic in it.
 #[component]
 fn rule(cx: &Scope) -> Html {
-    html! { hr; }
+    html! { cx, hr; }
 }
 
 mod ui {
@@ -51,6 +52,7 @@ mod ui {
     #[component]
     pub fn frame(cx: &Scope, note: Option<Html>, body: Html) -> Html {
         html! {
+        cx,
             div.frame {
                 @if let Some(note) = &note { small { (note) } }
                 (body)
@@ -60,7 +62,7 @@ mod ui {
 
     #[component]
     pub(crate) fn list(cx: &Scope, rows: &[Html<'_>]) -> Html {
-        html! { ul { @for row in rows { li { (row) } } } }
+        html! { cx, ul { @for row in rows { li { (row) } } } }
     }
 }
 
@@ -138,7 +140,7 @@ static CALLS: AtomicU32 = AtomicU32::new(0);
 fn counted(cx: &Scope, label: String, tags: Vec<String>) -> Html {
     let nth = CALLS.fetch_add(1, Ordering::Relaxed) + 1;
     let shout = label.to_uppercase();
-    html! { (nth) ":" (shout) @for tag in &tags { "," (tag) } }
+    html! { cx, (nth) ":" (shout) @for tag in &tags { "," (tag) } }
 }
 
 #[test]
@@ -158,18 +160,18 @@ fn statements_run_once_when_the_component_is_called() {
 #[component]
 fn status(cx: &Scope, code: u16, mut retries: u8) -> Html {
     if code == 404 {
-        return html! { b { "missing" } };
+        return html! { cx, b { "missing" } };
     }
     retries += 1;
     match code {
-        200 => html! { "ok" },
+        200 => html! { cx, "ok" },
         500..=599 => {
             let class = if retries > 2 { "fatal" } else { "error" };
-            html! { i class=(class) { (code) } }
+            html! { cx, i class=(class) { (code) } }
         }
         _ if code < 200 => badge(cx, "early"),
         _ => {
-            html! { (code) " after " (retries) @rule() }
+            html! { cx, (code) " after " (retries) @rule() }
         }
     }
 }
@@ -192,6 +194,7 @@ fn the_body_can_branch_and_return_early() {
 #[component]
 fn tree(cx: &Scope, depth: u32) -> Html {
     html! {
+        cx,
         ul {
             li { (depth) }
             @if depth > 0 { @tree(depth - 1) }
@@ -209,6 +212,7 @@ fn summary<'i, T: Display + Send + Sync>(
     // The scope is there for making an `Html` to hold on to.
     let first = items.first().map(|item| card(cx, item));
     html! {
+        cx,
         @if let Some(first) = &first { (first) }
         @for item in items { (pick(item)) "," }
         (extra)
@@ -242,12 +246,12 @@ impl Context for App {
 #[component]
 fn greeting(cx: &App, item: &Item) -> Html {
     let greeting = format!("Hi {}", cx.user);
-    html! { p { (greeting) } @card(item) @signature() }
+    html! { cx, p { (greeting) } @card(item) @signature() }
 }
 
 #[component]
 fn signature(app: &App) -> Html {
-    html! { small { (app.user) } }
+    html! { app, small { (app.user) } }
 }
 
 #[test]
@@ -276,12 +280,12 @@ impl Table {
     #[component]
     fn row(&self, cx: &Scope, index: usize) -> Html {
         let item = &self.rows[index];
-        html! { tr { td { (index) } td { (item.name) } } }
+        html! { cx, tr { td { (index) } td { (item.name) } } }
     }
 
     #[component]
     fn all(&self, cx: &Scope) -> Html {
-        html! { table { @for index in 0..self.rows.len() { @self.row(index) } } }
+        html! { cx, table { @for index in 0..self.rows.len() { @self.row(index) } } }
     }
 }
 
@@ -301,7 +305,7 @@ fn methods() {
 #[component]
 async fn loaded(cx: &Scope, id: u32, body: Html) -> Html {
     let name = std::future::ready(format!("user {id}")).await;
-    html! { article { h1 { (name) } (body) } }
+    html! { cx, article { h1 { (name) } (body) } }
 }
 
 #[test]
