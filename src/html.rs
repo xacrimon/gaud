@@ -3,6 +3,8 @@ use alloc::boxed::Box;
 use alloc::string::String;
 use core::fmt;
 use core::marker::PhantomData;
+use core::mem;
+use core::num::NonZero;
 use core::ptr::{self, NonNull};
 
 /// A piece of HTML that hasn't been rendered yet.
@@ -14,10 +16,17 @@ use core::ptr::{self, NonNull};
 /// What a template captures has to be `Send + Sync`, which makes this both
 /// as well.
 pub struct Html<'a> {
+    /// The record, with `BORROWED` set in its address if this isn't the
+    /// `Html` that owns it.
     record: NonNull<Header>,
     // We own the closure in the record, even though not its memory.
     marker: PhantomData<Box<Closure<'a>>>,
 }
+
+/// The lowest bit of a record's address, which is free as a header is
+/// aligned to more than a byte.
+const BORROWED: usize = 1;
+const _: () = assert!(align_of::<Header>() > BORROWED);
 
 type Closure<'a> = dyn Fn(&mut Buffer) + 'a;
 
@@ -60,8 +69,9 @@ impl<F: Fn(&mut Buffer) + Send + Sync> Record<F> {
         // The pointer is made from the whole record and not just its header,
         // as it's also used to get to the closure.
         let header = ptr::from_ref(self) as *mut Header;
-        // SAFETY: The record outlives the borrow and has no `drop` set.
-        unsafe { Html::from_header(NonNull::new_unchecked(header)) }
+        // SAFETY: The record outlives the borrow. It's whoever holds the
+        // record that drops it, so the `Html` only borrows it.
+        unsafe { Html::from_header(NonNull::new_unchecked(header)).into_borrowed() }
     }
 }
 
@@ -69,6 +79,31 @@ pub(crate) unsafe fn render_closure<F: Fn(&mut Buffer)>(header: NonNull<Header>,
     // SAFETY: This is only put into the header of a `Record<F>`, and the
     // header is at the start of it.
     unsafe { ((*(header.as_ptr() as *const Record<F>)).closure)(buf) }
+}
+
+/// Does what [`render_closure`] does for the template of a component.
+pub(crate) unsafe fn render_template<F: Fn(&mut Buffer)>(
+    header: NonNull<Header>,
+    buf: &mut Buffer,
+) {
+    // SAFETY: This is only put into the header of a `Record<F>`, and the
+    // header is at the start of it.
+    call(
+        unsafe { &(*(header.as_ptr() as *const Record<F>)).closure },
+        buf,
+    )
+}
+
+/// Renders the template of a component.
+///
+/// This is where the code of the template ends up, and it's never inlined.
+/// A component can be rendered in place and through an `Html`, and from many
+/// places. Left to itself the compiler copies the template into some of
+/// those, which adds up to more than the calls do.
+#[doc(hidden)]
+#[inline(never)]
+pub fn call<F: Fn(&mut Buffer)>(template: &F, buf: &mut Buffer) {
+    template(buf)
 }
 
 pub(crate) unsafe fn drop_closure<F>(header: NonNull<Header>) {
@@ -117,9 +152,32 @@ impl<'a> Html<'a> {
 
     #[doc(hidden)]
     pub const fn from_static(record: &'static Static) -> Html<'static> {
+        let header = ptr::from_ref(record).cast_mut().cast::<Header>();
         Html {
-            // SAFETY: A reference is never null.
-            record: unsafe { NonNull::new_unchecked(ptr::from_ref(record).cast_mut().cast()) },
+            // A constant is never dropped, so it's only ever borrowed. Adding
+            // one sets `BORROWED`, as the address is even. SAFETY: The byte
+            // after the start of a record is still inside it.
+            record: unsafe { NonNull::new_unchecked(header.byte_add(BORROWED)) },
+            marker: PhantomData,
+        }
+    }
+
+    /// Makes this an `Html` that doesn't drop the record it points to.
+    #[inline]
+    fn into_borrowed(self) -> Self {
+        let record = self.record.map_addr(|addr| addr | BORROWED);
+        mem::forget(self);
+        Html {
+            record,
+            marker: PhantomData,
+        }
+    }
+
+    /// Returns an `Html` that renders the same as this one for as long as
+    /// it's borrowed, for handing one fragment to several components.
+    pub fn by_ref(&self) -> Html<'_> {
+        Html {
+            record: self.record.map_addr(|addr| addr | BORROWED),
             marker: PhantomData,
         }
     }
@@ -138,6 +196,17 @@ impl<'a> Html<'a> {
     pub fn render_once(self, buf: &mut Buffer) {
         self.render_to(buf);
     }
+
+    fn header(&self) -> NonNull<Header> {
+        // SAFETY: Taking the bit out gives back the address of the record.
+        self.record
+            .map_addr(|addr| unsafe { NonZero::new_unchecked(addr.get() & !BORROWED) })
+    }
+
+    #[inline]
+    fn is_borrowed(&self) -> bool {
+        self.record.addr().get() & BORROWED != 0
+    }
 }
 
 // SAFETY: The closure in a record is `Send + Sync`, which both ways of making
@@ -146,25 +215,35 @@ unsafe impl Send for Html<'_> {}
 unsafe impl Sync for Html<'_> {}
 
 impl Render for Html<'_> {
-    #[inline]
+    // This isn't inlined, as passing the `Html` along is less code for a
+    // template than finding the function to call.
     fn render_to(&self, buf: &mut Buffer) {
+        let header = self.header();
         // SAFETY: The record is valid for as long as we are, and `render` is
         // the one that was put there for it.
-        unsafe { (self.record.as_ref().render)(self.record, buf) }
+        unsafe { (header.as_ref().render)(header, buf) }
     }
 }
 
 impl Drop for Html<'_> {
-    // Kept out of line since it would otherwise be copied into the cleanup
-    // path of every place that renders a temporary `Html`.
-    #[inline(never)]
+    // Only this check is inlined. It's often of something that's known where
+    // the `Html` is dropped, which then needs no code for it at all.
+    #[inline]
     fn drop(&mut self) {
-        // SAFETY: The record is still valid here, and a `drop` is only set
-        // for records that this `Html` is the owner of.
-        unsafe {
-            if let Some(drop) = self.record.as_ref().drop {
-                drop(self.record);
-            }
+        if !self.is_borrowed() {
+            drop_owned(self.record);
+        }
+    }
+}
+
+/// Drops the closure of a record that the `Html` being dropped owns.
+#[inline(never)]
+fn drop_owned(header: NonNull<Header>) {
+    // SAFETY: The record is still valid here, and a `drop` is only set for
+    // records that the `Html` which isn't borrowed is the owner of.
+    unsafe {
+        if let Some(drop) = header.as_ref().drop {
+            drop(header);
         }
     }
 }

@@ -2,6 +2,7 @@
 //! and then turned into code by [`generate`].
 
 mod ast;
+mod component;
 mod elements;
 mod generate;
 
@@ -27,8 +28,21 @@ pub fn html(input: TokenStream) -> TokenStream {
 
 #[proc_macro]
 pub fn html_to(input: TokenStream) -> TokenStream {
-    match syn::parse::<ast::Write>(input) {
-        Ok(write) => generate::html_to(&write),
+    match syn::parse::<ast::Write>(input).and_then(|write| generate::html_to(&write)) {
+        Ok(code) => code,
+        Err(err) => err.to_compile_error(),
+    }
+    .into()
+}
+
+#[proc_macro_attribute]
+pub fn component(args: TokenStream, input: TokenStream) -> TokenStream {
+    if !args.is_empty() {
+        let err = syn::Error::new(proc_macro2::Span::call_site(), "`component` takes nothing");
+        return err.to_compile_error().into();
+    }
+    match syn::parse::<syn::ItemFn>(input).and_then(component::expand) {
+        Ok(code) => code,
         Err(err) => err.to_compile_error(),
     }
     .into()

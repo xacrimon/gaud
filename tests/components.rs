@@ -1,4 +1,4 @@
-use gaud::{Buffer, Html, Render, Scope, html, html_to};
+use gaud::{Buffer, Html, Render, Scope, component, html, html_to};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -21,8 +21,9 @@ fn card<'a>(cx: &'a Scope, item: &'a Item) -> Html<'a> {
     )
 }
 
-fn panel<'a>(cx: &'a Scope, title: &'a str, body: Html<'a>) -> Html<'a> {
-    html!(cx, section { h1 { (title) } (body) })
+#[component]
+fn panel(cx: &Scope, title: &str, body: Html) -> Html {
+    html! { section { h1 { (title) } (body) } }
 }
 
 fn item() -> Item {
@@ -54,9 +55,9 @@ fn children_blocks() {
     // `note` is moved into the outer template, the children only borrow it.
     let note = String::from("note");
     let page = html!(cx,
-        @panel(cx, "Outer") {
-            @panel(cx, &note) { (card(cx, &item)) p { (note) } }
-            @panel(cx, "Empty") {}
+        @panel("Outer") {
+            @panel(&note) { (card(cx, &item)) p { (note) } }
+            @panel("Empty") {}
         }
     );
     assert_eq!(
@@ -75,7 +76,7 @@ fn components_can_borrow_what_only_lives_during_the_render() {
         @for n in 0..3 {
             @let label = format!("tag {n}");
             (badge(cx, &label))
-            @panel(cx, &label) { (n) (badge(cx, &n.to_string())) }
+            @panel(&label) { (n) (badge(cx, &n.to_string())) }
         }
     );
     let one = |n| {
@@ -164,7 +165,7 @@ fn rendering_is_lazy_and_repeatable() {
     let calls = &AtomicU32::new(0);
     let counter = html!(cx, (calls.fetch_add(1, Ordering::Relaxed) + 1));
     assert_eq!(calls.load(Ordering::Relaxed), 0);
-    let twice = html!(cx, (counter) "," (cx.by_ref(&counter)));
+    let twice = html!(cx, (counter) "," (counter.by_ref()));
     assert_eq!(twice.render(), "1,2");
     assert_eq!(twice.render(), "3,4");
 }

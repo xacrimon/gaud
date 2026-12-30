@@ -23,9 +23,44 @@ pub fn html(fragment: &Fragment) -> syn::Result<TokenStream> {
 
     let imports = imports();
     let code = generator.finish();
+    let closure = quote!(move |__gaud_buf: &mut ::gaud::Buffer| { #imports #code });
+    let scope_of = scope_of();
+    if !has_call(&fragment.template.0) {
+        return Ok(quote!(::gaud::Scope::html(#scope_of(#scope), #closure)));
+    }
+    // Components are handed the context, so it needs a name. A `match` gives
+    // it one without ending the life of a scope that was made right in the
+    // macro's arguments, which a `let` would do.
     Ok(quote! {
-        ::gaud::Scope::html(#scope, move |__gaud_buf: &mut ::gaud::Buffer| { #imports #code })
+        match #scope {
+            __gaud_cx => ::gaud::Scope::html(#scope_of(__gaud_cx), #closure),
+        }
     })
+}
+
+/// Returns the function that gets the scope out of what a template was
+/// given, which is a scope or a context with one in it.
+fn scope_of() -> TokenStream {
+    quote!(<_ as ::gaud::__private::Hand<::gaud::Scope>>::hand)
+}
+
+/// Returns an expression for the `Html` of `template`, in a place where
+/// `__gaud_cx` is the context.
+pub fn html_in_context(template: &Template) -> TokenStream {
+    let mut generator = Generator::default();
+    generator.nodes(&template.0, Context::Node);
+    if generator.code.is_empty() {
+        return static_html(&generator.tail);
+    }
+    let imports = imports();
+    let code = generator.finish();
+    let scope_of = scope_of();
+    quote! {
+        ::gaud::Scope::html(#scope_of(__gaud_cx), move |__gaud_buf: &mut ::gaud::Buffer| {
+            #imports
+            #code
+        })
+    }
 }
 
 /// Returns an expression for an `Html` of a constant string.
@@ -46,14 +81,51 @@ fn borrowed_html(nodes: &[Node]) -> TokenStream {
     quote!(::gaud::__private::Record::new(|__gaud_buf: &mut ::gaud::Buffer| { #code }).html())
 }
 
-pub fn html_to(write: &Write) -> TokenStream {
+pub fn html_to(write: &Write) -> syn::Result<TokenStream> {
+    if let Some(span) = first_call(&write.template.0) {
+        let message = "a component can't be used in `html_to!`, which has no context to hand it";
+        return Err(syn::Error::new(span, message));
+    }
     let buffer = &write.buffer;
     let imports = imports();
     let code = block(&write.template.0, Context::Node);
-    quote!({
+    Ok(quote!({
         let __gaud_buf: &mut ::gaud::Buffer = #buffer;
         #imports
         #code
+    }))
+}
+
+/// Returns a block that renders `template` into `__gaud_buf`, for the closure
+/// that a component gives as its template. It expects `__gaud_cx` to be the
+/// context.
+pub fn component_body(template: &Template) -> TokenStream {
+    let imports = imports();
+    let code = block(&template.0, Context::Node);
+    quote!({ #imports #code })
+}
+
+fn has_call(nodes: &[Node]) -> bool {
+    first_call(nodes).is_some()
+}
+
+/// Returns where the first component call in `nodes` is.
+fn first_call(nodes: &[Node]) -> Option<Span> {
+    nodes.iter().find_map(|node| match node {
+        Node::Call(call) => Some(call.span),
+        Node::Block(block) => first_call(&block.0),
+        Node::Element(element) => first_call(&element.children.as_ref()?.0),
+        Node::If(conditional) => first_call_in_if(conditional),
+        Node::For(For { body, .. }) | Node::While(While { body, .. }) => first_call(&body.0),
+        Node::Match(Match { arms, .. }) => arms.iter().find_map(|arm| first_call(&arm.body.0)),
+        Node::Doctype | Node::Text(_) | Node::Splice(_) | Node::Let(_) => None,
+    })
+}
+
+fn first_call_in_if(conditional: &If) -> Option<Span> {
+    first_call(&conditional.then.0).or_else(|| match conditional.otherwise.as_ref()? {
+        Else::If(next) => first_call_in_if(next),
+        Else::Block(body) => first_call(&body.0),
     })
 }
 
@@ -72,6 +144,16 @@ fn imports() -> TokenStream {
             ViaDisplay as _, ViaRender as _, ViaText as _, ViaTextDisplay as _, ViaValue as _,
         };
     }
+}
+
+/// Returns the path of the function that gives the template of `component`,
+/// which is the one that `#[component]` adds next to it.
+pub fn template_of(component: &syn::Path) -> syn::Path {
+    let mut path = component.clone();
+    if let Some(last) = path.segments.last_mut() {
+        last.ident = quote::format_ident!("__gaud_component_{}", last.ident);
+    }
+    path
 }
 
 /// How the value of a splice is handed to the code that renders it.
@@ -212,17 +294,26 @@ impl Generator {
         }
     }
 
+    /// Generates code that renders a `#[component]` in place. That's a call
+    /// to the function which gives its template, and then one to render it.
     fn call(&mut self, call: &Call) {
-        let Call {
-            callee,
-            args,
-            children,
-            span,
-        } = call;
-        let args = args.iter();
-        let children = borrowed_html(&children.0);
-        let call = quote!(#callee(#(#args,)* #children));
-        self.splice(&call, *span, Context::Node, Pass::Owned);
+        let template = template_of(&call.component);
+        let receiver = call.receiver.iter();
+        let args = call.args.iter();
+        let children = call
+            .children
+            .as_ref()
+            .map(|children| borrowed_html(&children.0));
+        self.code(quote_spanned! {call.span=>
+            ::gaud::__private::call(
+                &#(#receiver .)* #template(
+                    ::gaud::__private::Hand::hand(__gaud_cx),
+                    #(#args,)*
+                    #children
+                ),
+                __gaud_buf,
+            );
+        });
     }
 
     fn element(&mut self, element: &Element) {

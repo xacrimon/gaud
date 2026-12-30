@@ -1,11 +1,11 @@
 use crate::elements::{self, Kind};
 use proc_macro2::{Span, TokenStream};
-use quote::{ToTokens, quote};
+use quote::quote;
 use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
-use syn::{Error, Expr, Ident, LitFloat, LitInt, LitStr, Local, Pat, Result, Stmt, Token};
+use syn::{Error, Expr, Ident, LitFloat, LitInt, LitStr, Local, Pat, Path, Result, Stmt, Token};
 use syn::{braced, bracketed, parenthesized, token};
 
 /// Where a node is, which decides what's allowed there and how splices are
@@ -91,12 +91,16 @@ pub enum AttributeKind {
     Optional(Expr),
 }
 
-/// `@callee(args) { children }`, which calls `callee` with the children as
-/// one more argument after `args`.
+/// `@component(args) { children }`, which renders a `#[component]` in place.
+/// The children are optional, and are passed as one more argument.
 pub struct Call {
-    pub callee: TokenStream,
+    /// What the component is called on if it's a method, as in
+    /// `@self.row(..)`.
+    pub receiver: Option<TokenStream>,
+    /// The path of a function, or the name of a method.
+    pub component: Path,
     pub args: Punctuated<Expr, Token![,]>,
-    pub children: Block,
+    pub children: Option<Block>,
     pub span: Span,
 }
 
@@ -315,30 +319,40 @@ fn arm(input: ParseStream, context: Context) -> Result<Arm> {
 
 impl Parse for Call {
     fn parse(input: ParseStream) -> Result<Self> {
-        let call = Expr::parse_without_eager_brace(input)?;
-        let span = call.span();
-        let (callee, args) = match call {
-            Expr::Call(call) => (call.func.to_token_stream(), call.args),
-            Expr::MethodCall(call) => {
-                let (receiver, method, turbofish) = (call.receiver, call.method, call.turbofish);
-                (quote!(#receiver.#method #turbofish), call.args)
-            }
-            other => {
-                return Err(Error::new_spanned(
-                    other,
-                    "expected a call like `f(..)` after `@`",
-                ));
-            }
+        // This isn't parsed as an expression, as a splice after the call
+        // would then be taken for a second list of arguments.
+        let first: Path = input.call(Path::parse_mod_style)?;
+        let start = first.span();
+        // With dots in it, the last name is a method and what's before it is
+        // what the method is called on.
+        let mut names = Vec::new();
+        while input.peek(Token![.]) {
+            input.parse::<Token![.]>()?;
+            names.push(input.call(Ident::parse_any)?);
+        }
+        let (receiver, component) = match names.pop() {
+            Some(method) => (Some(quote!(#first #(. #names)*)), Path::from(method)),
+            None => (None, first),
         };
-
-        if !input.peek(token::Brace) {
-            let message = "expected `{` with the children, a call without any is written `(f(..))`";
+        if !input.peek(token::Paren) {
+            let message = "expected the arguments of a component, like `card(..)`. \
+                           Anything else that returns an `Html` is written `(f(..))`";
             return Err(input.error(message));
         }
-        let children = block(input, Context::Node)?;
+        let content;
+        let paren = parenthesized!(content in input);
+        let args = content.parse_terminated(Expr::parse, Token![,])?;
+        let span = start.join(paren.span.close()).unwrap_or(start);
+
+        let children = if input.peek(token::Brace) {
+            Some(block(input, Context::Node)?)
+        } else {
+            None
+        };
 
         Ok(Call {
-            callee,
+            receiver,
+            component,
             args,
             children,
             span,

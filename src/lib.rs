@@ -3,25 +3,29 @@
 //! [`html!`] returns an [`Html`], which is a pointer to a closure that writes
 //! into a [`Buffer`] when it's rendered. The closure is kept in a [`Scope`]
 //! that's passed along, so making an `Html` never touches the allocator, and
-//! every template has the same type, so components are plain functions that
-//! are never compiled more than once.
+//! every template has the same type, so nothing is compiled more than once.
+//!
+//! A function with [`#[component]`](component) can be used from a template
+//! as `@name(..)`, which renders it in place without making an `Html` for it.
+//! It can still be called as `name(cx, ..)` when the `Html` is what's needed.
 //!
 //! ```
-//! use gaud::{Html, Scope, html};
+//! use gaud::{Html, Scope, component, html};
 //!
-//! fn panel<'a>(cx: &'a Scope, title: &'a str, body: Html<'a>) -> Html<'a> {
-//!     html!(cx,
+//! #[component]
+//! fn panel(cx: &Scope, title: &str, body: Html) -> Html {
+//!     html! {
 //!         section.panel {
 //!             h2 { (title) }
 //!             (body)
 //!         }
-//!     )
+//!     }
 //! }
 //!
 //! let names = ["Lyra", "Bon Bon"];
 //! let cx = &Scope::new();
 //! let page = html!(cx,
-//!     @panel(cx, "Ponies") {
+//!     @panel("Ponies") {
 //!         ul { @for name in names { li { (name) } } }
 //!     }
 //! );
@@ -29,6 +33,10 @@
 //!     page.render(),
 //!     "<section class=\"panel\"><h2>Ponies</h2><ul><li>Lyra</li><li>Bon Bon</li></ul></section>",
 //! );
+//!
+//! // The same component as a value.
+//! let empty = panel(cx, "Nobody", html!(cx, (0)));
+//! assert_eq!(empty.render(), "<section class=\"panel\"><h2>Nobody</h2>0</section>");
 //! ```
 
 #![no_std]
@@ -41,6 +49,35 @@ mod render;
 mod scope;
 
 pub use buffer::Buffer;
+/// Turns a function that returns an [`Html`] into a component.
+///
+/// The first parameter is the context, which is a [`Scope`] or a type of
+/// the application's that has one (see [`Context`]). Lifetimes are left
+/// out, they're all taken to be the scope's:
+///
+/// ```
+/// # use gaud::{Html, Scope, component, html};
+/// #[component]
+/// fn card(cx: &Scope, title: &str, body: Html) -> Html {
+///     let title = title.to_uppercase();
+///     html! { div.card { h2 { (title) } (body) } }
+/// }
+/// ```
+///
+/// A template renders it in place with `@card("..") { .. }`. The context is
+/// passed along for it, and the block is the last argument, which can also
+/// be given like any other or left out. To get an `Html`, it's called like
+/// the function it is, as `card(cx, "..", body)`.
+///
+/// The statements of the body run when the component is called, and only
+/// the template is left for when it's rendered. A method that takes `self`
+/// or `&self` can be a component, and is used as `@table.row(..)`. So can
+/// an `async` function, but only to get an `Html` from, as a template can't
+/// wait for one.
+///
+/// Using `@name(..)` on a function that isn't a component gives an error
+/// about there being no `__gaud_component_name`.
+pub use gaud_macros::component;
 /// Builds an [`Html`] from a template, as `html!(scope, ..)`.
 pub use gaud_macros::html;
 /// Renders a template into a [`Buffer`], as `html_to!(buf, ..)`.
@@ -49,12 +86,74 @@ pub use html::Html;
 pub use render::{Raw, Render, Text};
 pub use scope::Scope;
 
+/// What components are handed, which an application defines to carry its
+/// own data next to the [`Scope`].
+///
+/// ```
+/// use gaud::{Context, Scope};
+///
+/// struct App {
+///     scope: Scope,
+///     user: String,
+/// }
+///
+/// impl Context for App {
+///     fn scope(&self) -> &Scope {
+///         &self.scope
+///     }
+/// }
+/// ```
+///
+/// A `&App` can then be given to [`html!`] where it takes a scope, and be
+/// the first parameter of a [`component`]. A `Scope` is used as it is where
+/// there's nothing to carry.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` isn't something a template can get a scope from",
+    note = "the first parameter of a component is its context, which is a `&Scope` or a reference to a type that implements `Context`"
+)]
+pub trait Context {
+    /// Returns the scope that templates put what they capture into.
+    fn scope(&self) -> &Scope;
+}
+
+impl<T: Context + ?Sized> Context for &T {
+    #[inline]
+    fn scope(&self) -> &Scope {
+        (**self).scope()
+    }
+}
+
 #[doc(hidden)]
 pub mod __private {
-    pub use crate::html::{Record, Static};
-    use crate::{Buffer, Html, Render, Text};
+    pub use crate::html::{Record, Static, call};
+    use crate::{Buffer, Context, Html, Render, Scope, Text};
     use alloc::string::String;
     use core::fmt::Display;
+
+    /// Gets from the context that a template has to the one a component
+    /// takes, which is the same one or the scope in it.
+    #[diagnostic::on_unimplemented(
+        message = "a `{Self}` can't be handed over where a `{C}` is the context",
+        note = "the first parameter of a component is its context, which is a `&Scope` or a reference to a type that implements `Context`",
+        note = "a template can use components that take the same context as it has, or a `&Scope`"
+    )]
+    pub trait Hand<C: ?Sized> {
+        fn hand(&self) -> &C;
+    }
+
+    impl<T: ?Sized> Hand<T> for T {
+        #[inline]
+        fn hand(&self) -> &T {
+            self
+        }
+    }
+
+    impl<T: Context + ?Sized> Hand<Scope> for T {
+        #[inline]
+        fn hand(&self) -> &Scope {
+            self.scope()
+        }
+    }
 
     // The traits of each group share a method name, which the macro calls on
     // a `Node(..)` or `Attr(..)`. Method lookup tries the receiver by value,

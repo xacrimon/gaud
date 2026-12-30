@@ -1,5 +1,7 @@
-use crate::html::{DropFn, Header, Record, RenderFn, drop_closure, render_closure};
-use crate::{Buffer, Html, Render};
+use crate::html::{
+    DropFn, Header, Record, RenderFn, drop_closure, render_closure, render_template,
+};
+use crate::{Buffer, Html};
 use alloc::alloc::{Layout, alloc, dealloc, handle_alloc_error};
 use core::fmt;
 use core::mem;
@@ -141,6 +143,51 @@ impl Chunk {
     }
 }
 
+/// Puts the closure `$f` into `$scope` with `$render` as what renders it,
+/// and evaluates to its `Html`. This is a macro so that the two functions
+/// which use it don't share a generic one that's compiled for every template.
+macro_rules! put {
+    ($scope:expr, $f:expr, $render:ident) => {{
+        let size = const { size_of::<Record<F>>().next_multiple_of(ALIGN) };
+        let header = if const { align_of::<Record<F>>() > ALIGN } {
+            let drop = const {
+                if mem::needs_drop::<F>() {
+                    Some(drop_closure::<F> as DropFn)
+                } else {
+                    None
+                }
+            };
+            $scope.record_aligned(size, const { align_of::<Record<F>>() }, $render::<F>, drop)
+        } else if const { mem::needs_drop::<F>() } {
+            let (render, drop) = ($render::<F>, drop_closure::<F>);
+            match size {
+                32 => $scope.record_dropped_32(render, drop),
+                48 => $scope.record_dropped_48(render, drop),
+                64 => $scope.record_dropped_64(render, drop),
+                80 => $scope.record_dropped_80(render, drop),
+                _ => $scope.record_dropped(size, render, drop),
+            }
+        } else {
+            let render = $render::<F>;
+            match size {
+                32 => $scope.record_32(render),
+                48 => $scope.record_48(render),
+                64 => $scope.record_64(render),
+                80 => $scope.record_80(render),
+                _ => $scope.record(size, render),
+            }
+        };
+        // SAFETY: `header` is ours for as long as `self` is borrowed, and
+        // it's the start of memory that's sized and aligned for a
+        // `Record<F>`. The `Html` we return is the only pointer to it.
+        unsafe {
+            let record = header.as_ptr() as *mut Record<F>;
+            (&raw mut (*record).closure).write($f);
+            Html::from_header(header)
+        }
+    }};
+}
+
 /// Defines `record` and `record_dropped` for one size each, which saves the
 /// templates that fit from having to pass it.
 macro_rules! sized_records {
@@ -184,54 +231,21 @@ impl Scope {
     where
         F: Fn(&mut Buffer) + Send + Sync + 'a,
     {
-        let size = const { size_of::<Record<F>>().next_multiple_of(ALIGN) };
-        let header = if const { align_of::<Record<F>>() > ALIGN } {
-            let drop = const {
-                if mem::needs_drop::<F>() {
-                    Some(drop_closure::<F> as DropFn)
-                } else {
-                    None
-                }
-            };
-            self.record_aligned(
-                size,
-                const { align_of::<Record<F>>() },
-                render_closure::<F>,
-                drop,
-            )
-        } else if const { mem::needs_drop::<F>() } {
-            let (render, drop) = (render_closure::<F>, drop_closure::<F>);
-            match size {
-                32 => self.record_dropped_32(render, drop),
-                48 => self.record_dropped_48(render, drop),
-                64 => self.record_dropped_64(render, drop),
-                80 => self.record_dropped_80(render, drop),
-                _ => self.record_dropped(size, render, drop),
-            }
-        } else {
-            let render = render_closure::<F>;
-            match size {
-                32 => self.record_32(render),
-                48 => self.record_48(render),
-                64 => self.record_64(render),
-                80 => self.record_80(render),
-                _ => self.record(size, render),
-            }
-        };
-        // SAFETY: `header` is ours for as long as `self` is borrowed, and
-        // it's the start of memory that's sized and aligned for a
-        // `Record<F>`. The `Html` we return is the only pointer to it.
-        unsafe {
-            let record = header.as_ptr() as *mut Record<F>;
-            (&raw mut (*record).closure).write(f);
-            Html::from_header(header)
-        }
+        put!(self, f, render_closure)
     }
 
-    /// Returns an `Html` that renders `html`, for handing one fragment to
-    /// several components.
-    pub fn by_ref<'a>(&'a self, html: &'a Html<'_>) -> Html<'a> {
-        self.html(move |buf: &mut Buffer| html.render_to(buf))
+    /// Creates an `Html` for the template of a component.
+    ///
+    /// It differs from [`html`](Scope::html) in that rendering it goes
+    /// through [`call`](crate::__private::call), which is where a template
+    /// that can also be rendered in place is kept.
+    #[doc(hidden)]
+    #[inline]
+    pub fn template<'a, F>(&'a self, f: F) -> Html<'a>
+    where
+        F: Fn(&mut Buffer) + Send + Sync + 'a,
+    {
+        put!(self, f, render_template)
     }
 
     /// Gives back the memory of everything that was put in the scope, and

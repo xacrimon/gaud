@@ -1,0 +1,357 @@
+use gaud::{Buffer, Context, Html, Render, Scope, component, html, html_to};
+use std::fmt::Display;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+struct Item {
+    id: u32,
+    name: String,
+    tags: Vec<String>,
+}
+
+fn item() -> Item {
+    Item {
+        id: 7,
+        name: "Lyra <3".to_owned(),
+        tags: vec!["a".to_owned(), "b".to_owned()],
+    }
+}
+
+const CARD: &str = "<div class=\"card\" id=\"i7\"><h2>Lyra &lt;3</h2>\
+                    <span class=\"badge\">a</span><span class=\"badge\">b</span></div>";
+
+#[component]
+fn badge(cx: &Scope, tag: &str) -> Html {
+    html! { span.badge { (tag) } }
+}
+
+#[component]
+fn card(cx: &Scope, item: &Item) -> Html {
+    html! {
+        div.card id={ "i" (item.id) } {
+            h2 { (item.name) }
+            @for tag in &item.tags { @badge(tag) }
+        }
+    }
+}
+
+#[component]
+fn panel(cx: &Scope, title: &str, body: Html) -> Html {
+    html! { section { h1 { (title) } (body) } }
+}
+
+/// A component with a doc comment and nothing dynamic in it.
+#[component]
+fn rule(cx: &Scope) -> Html {
+    html! { hr; }
+}
+
+mod ui {
+    use gaud::{Html, Scope, component, html};
+
+    #[component]
+    pub fn frame(cx: &Scope, note: Option<Html>, body: Html) -> Html {
+        html! {
+            div.frame {
+                @if let Some(note) = &note { small { (note) } }
+                (body)
+            }
+        }
+    }
+
+    #[component]
+    pub(crate) fn list(cx: &Scope, rows: &[Html<'_>]) -> Html {
+        html! { ul { @for row in rows { li { (row) } } } }
+    }
+}
+
+#[test]
+fn both_forms_render_the_same() {
+    let cx = &Scope::new();
+    let item = item();
+    let item = &item;
+    assert_eq!(card(cx, item).render(), CARD);
+    assert_eq!(html!(cx, @card(item)).render(), CARD);
+    assert_eq!(html!(cx, (card(cx, item))).render(), CARD);
+    assert_eq!(rule(cx).render(), "<hr>");
+    assert_eq!(html!(cx, @rule() @rule() (1)).render(), "<hr><hr>1");
+    assert_eq!(
+        html!(&Scope::new(), @badge("x") (1)).render(),
+        "<span class=\"badge\">x</span>1"
+    );
+}
+
+#[test]
+fn children() {
+    let cx = &Scope::new();
+    let item = item();
+    let item = &item;
+    let page = html!(cx,
+        @panel("Outer") {
+            @panel(&item.name) { @card(item) p { (item.id) } }
+            @panel("Lone") { @badge("x") }
+            @panel("Empty") {}
+            @panel("Given", badge(cx, "y"))
+            @ui::frame(None) { "b" }
+        }
+    );
+    assert_eq!(
+        page.render(),
+        format!(
+            "<section><h1>Outer</h1><section><h1>Lyra &lt;3</h1>{CARD}<p>7</p></section>\
+             <section><h1>Lone</h1><span class=\"badge\">x</span></section>\
+             <section><h1>Empty</h1></section>\
+             <section><h1>Given</h1><span class=\"badge\">y</span></section>\
+             <div class=\"frame\">b</div></section>"
+        ),
+    );
+}
+
+#[test]
+fn the_html_of_a_component_renders_more_than_once() {
+    let cx = &Scope::new();
+    let page = panel(cx, "t", badge(cx, "x"));
+    let expected = "<section><h1>t</h1><span class=\"badge\">x</span></section>";
+    assert_eq!(page.render(), expected);
+    assert_eq!(page.render(), expected);
+    let twice = html!(cx, (page)(page.by_ref()));
+    assert_eq!(twice.render(), format!("{expected}{expected}"));
+}
+
+#[test]
+fn optional_and_listed_fragments() {
+    let cx = &Scope::new();
+    let with = ui::frame(cx, Some(html!(cx, "n"(1))), badge(cx, "x"));
+    assert_eq!(
+        with.render(),
+        "<div class=\"frame\"><small>n1</small><span class=\"badge\">x</span></div>",
+    );
+    let rows = [badge(cx, "a"), html!(cx, (2))];
+    let rows = &rows;
+    let expected = "<ul><li><span class=\"badge\">a</span></li><li>2</li></ul>";
+    assert_eq!(ui::list(cx, rows).render(), expected);
+    assert_eq!(html!(cx, @ui::list(rows)).render(), expected);
+}
+
+static CALLS: AtomicU32 = AtomicU32::new(0);
+
+#[component]
+fn counted(cx: &Scope, label: String, tags: Vec<String>) -> Html {
+    let nth = CALLS.fetch_add(1, Ordering::Relaxed) + 1;
+    let shout = label.to_uppercase();
+    html! { (nth) ":" (shout) @for tag in &tags { "," (tag) } }
+}
+
+#[test]
+fn statements_run_once_when_the_component_is_called() {
+    let cx = &Scope::new();
+    let html = counted(cx, "a".to_owned(), vec!["x".to_owned()]);
+    // Making the `Html` ran them, and rendering doesn't run them again.
+    assert_eq!(CALLS.load(Ordering::Relaxed), 1);
+    assert_eq!(html.render(), "1:A,x");
+    assert_eq!(html.render(), "1:A,x");
+    let in_place = html!(cx, @counted("b".to_owned(), Vec::new()));
+    assert_eq!(CALLS.load(Ordering::Relaxed), 1);
+    assert_eq!(in_place.render(), "2:B");
+    assert_eq!(in_place.render(), "3:B");
+}
+
+#[component]
+fn status(cx: &Scope, code: u16, mut retries: u8) -> Html {
+    if code == 404 {
+        return html! { b { "missing" } };
+    }
+    retries += 1;
+    match code {
+        200 => html! { "ok" },
+        500..=599 => {
+            let class = if retries > 2 { "fatal" } else { "error" };
+            html! { i class=(class) { (code) } }
+        }
+        _ if code < 200 => badge(cx, "early"),
+        _ => {
+            html! { (code) " after " (retries) @rule() }
+        }
+    }
+}
+
+#[test]
+fn the_body_can_branch_and_return_early() {
+    let cx = &Scope::new();
+    let all = html!(cx,
+        @status(404, 0) "|" @status(200, 0) "|" @status(503, 2) "|"
+        @status(503, 0) "|" @status(100, 0) "|" @status(302, 4)
+    );
+    assert_eq!(
+        all.render(),
+        "<b>missing</b>|ok|<i class=\"fatal\">503</i>|<i class=\"error\">503</i>|\
+         <span class=\"badge\">early</span>|302 after 5<hr>",
+    );
+    assert_eq!(status(cx, 503, 2).render(), "<i class=\"fatal\">503</i>");
+}
+
+#[component]
+fn tree(cx: &Scope, depth: u32) -> Html {
+    html! {
+        ul {
+            li { (depth) }
+            @if depth > 0 { @tree(depth - 1) }
+        }
+    }
+}
+
+#[component]
+fn summary<'i, T: Display + Send + Sync>(
+    cx: &Scope,
+    items: &'i [Item],
+    pick: fn(&Item) -> &str,
+    extra: T,
+) -> Html {
+    // The scope is there for making an `Html` to hold on to.
+    let first = items.first().map(|item| card(cx, item));
+    html! {
+        @if let Some(first) = &first { (first) }
+        @for item in items { (pick(item)) "," }
+        (extra)
+    }
+}
+
+#[test]
+fn recursion_lifetimes_and_generics() {
+    let cx = &Scope::new();
+    assert_eq!(
+        tree(cx, 2).render(),
+        "<ul><li>2</li><ul><li>1</li><ul><li>0</li></ul></ul></ul>",
+    );
+    let items = [item()];
+    let items = &items[..];
+    let page = html!(cx, @summary(items, |item| &item.name, 5u8) @summary(&[], |_| "", "x"));
+    assert_eq!(page.render(), format!("{CARD}Lyra &lt;3,5x"));
+}
+
+struct App {
+    scope: Scope,
+    user: String,
+}
+
+impl Context for App {
+    fn scope(&self) -> &Scope {
+        &self.scope
+    }
+}
+
+#[component]
+fn greeting(cx: &App, item: &Item) -> Html {
+    let greeting = format!("Hi {}", cx.user);
+    html! { p { (greeting) } @card(item) @signature() }
+}
+
+#[component]
+fn signature(app: &App) -> Html {
+    html! { small { (app.user) } }
+}
+
+#[test]
+fn an_application_brings_its_own_context() {
+    let cx = &App {
+        scope: Scope::new(),
+        user: "Bon Bon".to_owned(),
+    };
+    let item = item();
+    let item = &item;
+    let expected = format!("<p>Hi Bon Bon</p>{CARD}<small>Bon Bon</small>");
+    assert_eq!(greeting(cx, item).render(), expected);
+    assert_eq!(html!(cx, @greeting(item)).render(), expected);
+    // What only needs a scope takes the one in the context.
+    assert_eq!(
+        html!(cx, @badge("x") (cx.user)).render(),
+        "<span class=\"badge\">x</span>Bon Bon"
+    );
+}
+
+struct Table {
+    rows: Vec<Item>,
+}
+
+impl Table {
+    #[component]
+    fn row(&self, cx: &Scope, index: usize) -> Html {
+        let item = &self.rows[index];
+        html! { tr { td { (index) } td { (item.name) } } }
+    }
+
+    #[component]
+    fn all(&self, cx: &Scope) -> Html {
+        html! { table { @for index in 0..self.rows.len() { @self.row(index) } } }
+    }
+}
+
+#[test]
+fn methods() {
+    let cx = &Scope::new();
+    let table = &Table { rows: vec![item()] };
+    let expected = "<table><tr><td>0</td><td>Lyra &lt;3</td></tr></table>";
+    assert_eq!(table.all(cx).render(), expected);
+    assert_eq!(html!(cx, @table.all()).render(), expected);
+    assert_eq!(
+        table.row(cx, 0).render(),
+        "<tr><td>0</td><td>Lyra &lt;3</td></tr>"
+    );
+}
+
+#[component]
+async fn loaded(cx: &Scope, id: u32, body: Html) -> Html {
+    let name = std::future::ready(format!("user {id}")).await;
+    html! { article { h1 { (name) } (body) } }
+}
+
+#[test]
+fn async_components_give_an_html_to_await() {
+    fn assert_send<T: Send>(value: T) -> T {
+        value
+    }
+    let cx = &Scope::new();
+    let future = assert_send(async {
+        let inner = loaded(cx, 1, badge(cx, "x")).await;
+        loaded(cx, 2, inner).await.render()
+    });
+    let out = std::pin::pin!(future)
+        .as_mut()
+        .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()));
+    let std::task::Poll::Ready(out) = out else {
+        panic!("nothing in it waits");
+    };
+    assert_eq!(
+        out,
+        "<article><h1>user 2</h1><article><h1>user 1</h1>\
+         <span class=\"badge\">x</span></article></article>",
+    );
+}
+
+#[test]
+fn the_html_of_a_component_is_send() {
+    fn assert_send<T: Send + Sync>(_: &T) {}
+    let cx = &Scope::new();
+    let item = item();
+    let page = panel(cx, "t", card(cx, &item));
+    assert_send(&page);
+    std::thread::scope(|threads| {
+        threads.spawn(|| assert_eq!(page.render().len(), 29 + CARD.len()));
+    });
+}
+
+struct Money(u32);
+
+impl Render for Money {
+    fn render_to(&self, buf: &mut Buffer) {
+        html_to!(buf, span.money { (self.0 / 100) "." (self.0 % 100) });
+    }
+}
+
+#[test]
+fn a_type_renders_itself_with_html_to() {
+    let cx = &Scope::new();
+    assert_eq!(
+        html!(cx, (Money(1250))).render(),
+        "<span class=\"money\">12.50</span>",
+    );
+}
