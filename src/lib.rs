@@ -40,6 +40,8 @@ mod render;
 pub use buffer::Buffer;
 /// Builds an [`Html`] from a template.
 pub use gaud_macros::html;
+/// Renders a template into a [`Buffer`], as `html_to!(buf, ..)`.
+pub use gaud_macros::html_to;
 pub use html::Html;
 pub use render::{Raw, Render, Text};
 

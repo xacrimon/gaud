@@ -1,41 +1,82 @@
-use crate::Result;
-use proc_macro::{Delimiter, Group, Literal, TokenStream, TokenTree};
+use crate::ast::*;
+use proc_macro2::{Span, TokenStream};
+use quote::{ToTokens, quote, quote_spanned};
+use syn::spanned::Spanned;
 
-#[derive(Clone, Copy, PartialEq)]
-pub enum Context {
-    Node,
-    Attribute,
+pub fn html(template: &Template) -> TokenStream {
+    fragment(&template.0, Capture::Move)
 }
 
-pub fn tokens(source: &str) -> TokenStream {
-    source.parse().expect("generated code should lex")
+pub fn html_to(write: &Write) -> TokenStream {
+    let buffer = &write.buffer;
+    let imports = imports();
+    let code = block(&write.template.0, Context::Node);
+    quote!({
+        let __gaud_buf: &mut ::gaud::Buffer = #buffer;
+        #imports
+        #code
+    })
 }
 
-pub fn group(delimiter: Delimiter, stream: TokenStream) -> TokenTree {
-    TokenTree::Group(Group::new(delimiter, stream))
+enum Capture {
+    /// The `Html` owns what it captures.
+    Move,
+    /// The `Html` borrows what it captures and only lives until the end of
+    /// the statement it's in.
+    Borrow,
 }
 
-const CLOSURE: &str = "|__gaud_buf: &mut ::gaud::Buffer|";
+/// Returns an expression for an `Html` that renders `nodes`.
+fn fragment(nodes: &[Node], capture: Capture) -> TokenStream {
+    let mut generator = Generator::default();
+    generator.nodes(nodes, Context::Node);
 
-const IMPORTS: &str = "#[allow(unused_imports)] use ::gaud::__private::{\
-    ViaRender as _, ViaDisplay as _, ViaText as _, ViaTextDisplay as _};";
+    if generator.code.is_empty() {
+        let html = generator.tail;
+        return quote!(::gaud::Html::from_static(#html));
+    }
 
-/// Collects the statements of a template body.
+    let code = generator.finish();
+    match capture {
+        Capture::Move => {
+            let imports = imports();
+            quote!(::gaud::Html::new(move |__gaud_buf: &mut ::gaud::Buffer| { #imports #code }))
+        }
+        Capture::Borrow => quote!(::gaud::Html::new(&|__gaud_buf: &mut ::gaud::Buffer| { #code })),
+    }
+}
+
+/// Returns the statements that render `nodes`.
+fn block(nodes: &[Node], context: Context) -> TokenStream {
+    let mut generator = Generator::default();
+    generator.nodes(nodes, context);
+    generator.finish()
+}
+
+/// The traits that the code for a splice calls its methods through.
+fn imports() -> TokenStream {
+    quote! {
+        #[allow(unused_imports)]
+        use ::gaud::__private::{ViaDisplay as _, ViaRender as _, ViaText as _, ViaTextDisplay as _};
+    }
+}
+
+/// Collects the statements that render a list of nodes.
 ///
 /// Static HTML piles up in `tail` and is only turned into a push when code
 /// has to go after it, so that neighbouring pieces end up in one literal.
 #[derive(Default)]
-pub struct Generator {
+struct Generator {
     code: TokenStream,
     tail: String,
 }
 
 impl Generator {
-    pub fn html(&mut self, html: &str) {
+    fn html(&mut self, html: &str) {
         self.tail.push_str(html);
     }
 
-    pub fn text(&mut self, text: &str) {
+    fn text(&mut self, text: &str) {
         for c in text.chars() {
             match c {
                 '&' => self.tail.push_str("&amp;"),
@@ -47,91 +88,200 @@ impl Generator {
         }
     }
 
-    fn flush(&mut self) {
-        if self.tail.is_empty() {
-            return;
-        }
-        let literal = TokenTree::Literal(Literal::string(&self.tail));
-        self.code.extend(tokens("__gaud_buf.push_unescaped"));
-        self.code
-            .extend([group(Delimiter::Parenthesis, literal.into())]);
-        self.code.extend(tokens(";"));
-        self.tail.clear();
-    }
-
-    pub fn code(&mut self, code: impl IntoIterator<Item = TokenTree>) {
+    fn code(&mut self, code: TokenStream) {
         self.flush();
         self.code.extend(code);
     }
 
-    /// Runs `f` on a new generator and adds what it produced as a `{ }` block.
-    pub fn block(&mut self, f: impl FnOnce(&mut Generator) -> Result<()>) -> Result<()> {
-        let mut inner = Generator::default();
-        f(&mut inner)?;
-        inner.flush();
-        self.code([group(Delimiter::Brace, inner.code)]);
-        Ok(())
+    fn flush(&mut self) {
+        if !self.tail.is_empty() {
+            let html = std::mem::take(&mut self.tail);
+            self.code.extend(quote!(__gaud_buf.push_unescaped(#html);));
+        }
     }
 
-    /// Adds code that renders `expr`, which has to be a single token tree.
-    pub fn splice(&mut self, expr: TokenTree, context: Context) {
-        let (wrapper, call) = match context {
-            Context::Node => ("&&::gaud::__private::Node", ".__gaud_node(__gaud_buf);"),
-            Context::Attribute => ("&&::gaud::__private::Attr", ".__gaud_attr(__gaud_buf);"),
-        };
-
-        // The generated tokens get the span of `expr`, so that a type that
-        // can't be rendered is reported there and not on the whole macro.
-        let span = expr.span();
-        let at = |stream: TokenStream| {
-            stream.into_iter().map(move |mut token| {
-                token.set_span(span);
-                token
-            })
-        };
-
-        let mut borrowed: TokenStream = at(tokens("&")).collect();
-        borrowed.extend([expr]);
-        let mut wrapped: TokenStream = at(tokens(wrapper)).collect();
-        wrapped.extend(at(group(Delimiter::Parenthesis, borrowed).into()));
-
-        self.code(at(group(Delimiter::Parenthesis, wrapped).into()));
-        self.code.extend(at(tokens(call)));
+    fn finish(mut self) -> TokenStream {
+        self.flush();
+        self.code
     }
 
-    /// Returns an expression for an `Html` that owns what it captures.
-    pub fn into_owned(self) -> TokenStream {
-        self.into_html("move", true)
+    fn nodes(&mut self, nodes: &[Node], context: Context) {
+        for node in nodes {
+            self.node(node, context);
+        }
     }
 
-    /// Returns an expression for an `Html` that borrows what it captures and
-    /// only lives until the end of the statement it's in.
-    pub fn into_borrowed(self) -> TokenStream {
-        self.into_html("&", false)
+    fn node(&mut self, node: &Node, context: Context) {
+        match node {
+            Node::Doctype => self.html("<!DOCTYPE html>"),
+            Node::Text(text) => self.text(text),
+            Node::Splice(expr) => self.splice(expr, expr.span(), context),
+            Node::Block(block) => self.scoped(block, context),
+            Node::Element(element) => self.element(element),
+            Node::Call(call) => self.call(call),
+            Node::If(conditional) => self.code(if_(conditional, context)),
+            Node::For(For { pat, iter, body }) => {
+                let body = block(&body.0, context);
+                self.code(quote!(for #pat in #iter { #body }));
+            }
+            Node::While(While { cond, body }) => {
+                let body = block(&body.0, context);
+                self.code(quote!(while #cond { #body }));
+            }
+            Node::Match(Match { scrutinee, arms }) => {
+                let arms = arms.iter().map(|Arm { pat, guard, body }| {
+                    let guard = guard.as_ref().map(|guard| quote!(if #guard));
+                    let body = block(&body.0, context);
+                    quote!(#pat #guard => { #body })
+                });
+                self.code(quote!(match #scrutinee { #(#arms)* }));
+            }
+            Node::Let(local) => self.code(local.to_token_stream()),
+        }
     }
 
-    fn into_html(mut self, prefix: &str, imports: bool) -> TokenStream {
-        if self.code.is_empty() {
-            let literal = TokenTree::Literal(Literal::string(&self.tail));
-            let mut html = tokens("::gaud::Html::from_static");
-            html.extend([group(Delimiter::Parenthesis, literal.into())]);
-            return html;
+    /// Generates the nodes of a `{ }`, in a scope of their own if there's an
+    /// `@let` among them that would otherwise leak into what comes after.
+    fn scoped(&mut self, nodes: &Block, context: Context) {
+        if nodes.0.iter().any(|node| matches!(node, Node::Let(_))) {
+            let body = block(&nodes.0, context);
+            self.code(quote!({ #body }));
+        } else {
+            self.nodes(&nodes.0, context);
+        }
+    }
+
+    /// Generates code that renders the value of `expr`.
+    ///
+    /// The code gets `span`, so that a type that can't be rendered is
+    /// reported there and not on the whole macro.
+    fn splice(&mut self, expr: &dyn ToTokens, span: Span, context: Context) {
+        self.code(match context {
+            Context::Node => quote_spanned! {span=>
+                (&&::gaud::__private::Node(&(#expr))).__gaud_node(__gaud_buf);
+            },
+            Context::Attribute => quote_spanned! {span=>
+                (&&::gaud::__private::Attr(&(#expr))).__gaud_attr(__gaud_buf);
+            },
+        });
+    }
+
+    fn value(&mut self, value: &Value) {
+        match value {
+            Value::Static(text) => self.text(text),
+            Value::Dynamic(expr) => self.splice(expr, expr.span(), Context::Attribute),
+        }
+    }
+
+    fn call(&mut self, call: &Call) {
+        let Call {
+            callee,
+            args,
+            children,
+            span,
+        } = call;
+        let args = args.iter();
+        let children = fragment(&children.0, Capture::Borrow);
+        self.splice(&quote!(#callee(#(#args,)* #children)), *span, Context::Node);
+    }
+
+    fn element(&mut self, element: &Element) {
+        let name = &element.name;
+        self.html("<");
+        self.html(name);
+
+        if !element.classes.is_empty() {
+            self.html(" class=\"");
+            for (i, class) in element.classes.iter().enumerate() {
+                self.conditional(class.toggle.as_ref(), |g| {
+                    if i > 0 {
+                        g.html(" ");
+                    }
+                    g.value(&class.value);
+                });
+            }
+            self.html("\"");
         }
 
-        self.flush();
-        let mut body = if imports {
-            tokens(IMPORTS)
-        } else {
-            TokenStream::new()
-        };
-        body.extend(self.code);
+        if let Some(id) = &element.id {
+            self.html(" id=\"");
+            self.value(id);
+            self.html("\"");
+        }
 
-        let mut closure = tokens(prefix);
-        closure.extend(tokens(CLOSURE));
-        closure.extend([group(Delimiter::Brace, body)]);
+        for attribute in &element.attributes {
+            self.attribute(attribute);
+        }
 
-        let mut html = tokens("::gaud::Html::new");
-        html.extend([group(Delimiter::Parenthesis, closure)]);
-        html
+        self.html(">");
+        if let Some(children) = &element.children {
+            self.scoped(children, Context::Node);
+            self.html(&format!("</{name}>"));
+        }
     }
+
+    fn attribute(&mut self, attribute: &Attribute) {
+        let name = &attribute.name;
+        let open = format!(" {name}=\"");
+
+        match &attribute.kind {
+            AttributeKind::Empty => self.html(&format!(" {name}")),
+            AttributeKind::Toggle(condition) => {
+                self.conditional(Some(condition), |g| g.html(&format!(" {name}")));
+            }
+            AttributeKind::Value(value) => {
+                self.html(&open);
+                self.value(value);
+                self.html("\"");
+            }
+            AttributeKind::Concat(parts) => {
+                self.html(&open);
+                self.scoped(parts, Context::Attribute);
+                self.html("\"");
+            }
+            AttributeKind::Optional(option) => {
+                let mut inner = Generator::default();
+                inner.html(&open);
+                inner.splice(&quote!(__gaud_value), option.span(), Context::Attribute);
+                inner.html("\"");
+                let inner = inner.finish();
+                self.code(quote! {
+                    if let ::core::option::Option::Some(__gaud_value) = #option { #inner }
+                });
+            }
+        }
+    }
+
+    /// Runs `f` to generate code that only runs if `condition` holds, or
+    /// always when there's none.
+    fn conditional(&mut self, condition: Option<&syn::Expr>, f: impl FnOnce(&mut Generator)) {
+        let Some(condition) = condition else {
+            return f(self);
+        };
+        let mut inner = Generator::default();
+        f(&mut inner);
+        let inner = inner.finish();
+        self.code(quote!(if #condition { #inner }));
+    }
+}
+
+fn if_(conditional: &If, context: Context) -> TokenStream {
+    let If {
+        cond,
+        then,
+        otherwise,
+    } = conditional;
+    let then = block(&then.0, context);
+    let otherwise = match otherwise {
+        None => None,
+        Some(Else::If(next)) => {
+            let next = if_(next, context);
+            Some(quote!(else #next))
+        }
+        Some(Else::Block(body)) => {
+            let body = block(&body.0, context);
+            Some(quote!(else { #body }))
+        }
+    };
+    quote!(if #cond { #then } #otherwise)
 }
