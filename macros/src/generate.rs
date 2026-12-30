@@ -3,8 +3,47 @@ use proc_macro2::{Span, TokenStream};
 use quote::{ToTokens, quote, quote_spanned};
 use syn::spanned::Spanned;
 
-pub fn html(template: &Template) -> TokenStream {
-    fragment(&template.0, Capture::Move)
+pub fn html(fragment: &Fragment) -> syn::Result<TokenStream> {
+    let mut generator = Generator::default();
+    generator.nodes(&fragment.template.0, Context::Node);
+
+    let scope = fragment.scope.as_ref();
+    if generator.code.is_empty() {
+        let html = static_html(&generator.tail);
+        // The scope is still used, so that it isn't an unused variable in a
+        // component that happens to have nothing dynamic in it.
+        let scope = scope.into_iter();
+        return Ok(quote!({ #(let _ = &#scope;)* #html }));
+    }
+    let Some(scope) = scope else {
+        let message = "a template with dynamic parts needs a scope to keep \
+                       what it captures, as in `html!(cx, ..)`";
+        return Err(syn::Error::new(Span::call_site(), message));
+    };
+
+    let imports = imports();
+    let code = generator.finish();
+    Ok(quote! {
+        ::gaud::Scope::html(#scope, move |__gaud_buf: &mut ::gaud::Buffer| { #imports #code })
+    })
+}
+
+/// Returns an expression for an `Html` of a constant string.
+pub fn static_html(html: &str) -> TokenStream {
+    quote!(::gaud::Html::from_static(const { &::gaud::__private::Static::new(#html) }))
+}
+
+/// Returns an expression for an `Html` that renders `nodes`. It borrows what
+/// it uses and only lives until the end of the statement it's in.
+fn borrowed_html(nodes: &[Node]) -> TokenStream {
+    let mut generator = Generator::default();
+    generator.nodes(nodes, Context::Node);
+    if generator.code.is_empty() {
+        return static_html(&generator.tail);
+    }
+
+    let code = generator.finish();
+    quote!(::gaud::__private::Record::new(|__gaud_buf: &mut ::gaud::Buffer| { #code }).html())
 }
 
 pub fn html_to(write: &Write) -> TokenStream {
@@ -16,34 +55,6 @@ pub fn html_to(write: &Write) -> TokenStream {
         #imports
         #code
     })
-}
-
-enum Capture {
-    /// The `Html` owns what it captures.
-    Move,
-    /// The `Html` borrows what it captures and only lives until the end of
-    /// the statement it's in.
-    Borrow,
-}
-
-/// Returns an expression for an `Html` that renders `nodes`.
-fn fragment(nodes: &[Node], capture: Capture) -> TokenStream {
-    let mut generator = Generator::default();
-    generator.nodes(nodes, Context::Node);
-
-    if generator.code.is_empty() {
-        let html = generator.tail;
-        return quote!(::gaud::Html::from_static(#html));
-    }
-
-    let code = generator.finish();
-    match capture {
-        Capture::Move => {
-            let imports = imports();
-            quote!(::gaud::Html::new(move |__gaud_buf: &mut ::gaud::Buffer| { #imports #code }))
-        }
-        Capture::Borrow => quote!(::gaud::Html::new(&|__gaud_buf: &mut ::gaud::Buffer| { #code })),
-    }
 }
 
 /// Returns the statements that render `nodes`.
@@ -181,7 +192,7 @@ impl Generator {
             span,
         } = call;
         let args = args.iter();
-        let children = fragment(&children.0, Capture::Borrow);
+        let children = borrowed_html(&children.0);
         self.splice(&quote!(#callee(#(#args,)* #children)), *span, Context::Node);
     }
 

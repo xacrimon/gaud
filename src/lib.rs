@@ -1,28 +1,30 @@
 //! Lazy HTML templates that stay cheap to compile.
 //!
-//! [`html!`] returns an [`Html`], which is a type-erased closure that writes
-//! into a [`Buffer`] when it's rendered. Every template has the same type, so
-//! components are plain functions that take and return [`Html`] and never get
-//! compiled more than once.
+//! [`html!`] returns an [`Html`], which is a pointer to a closure that writes
+//! into a [`Buffer`] when it's rendered. The closure is kept in a [`Scope`]
+//! that's passed along, so making an `Html` never touches the allocator, and
+//! every template has the same type, so components are plain functions that
+//! are never compiled more than once.
 //!
 //! ```
-//! use gaud::{Html, html};
+//! use gaud::{Html, Scope, html};
 //!
-//! fn panel<'a>(title: &'a str, body: Html<'a>) -> Html<'a> {
-//!     html! {
+//! fn panel<'a>(cx: &'a Scope, title: &'a str, body: Html<'a>) -> Html<'a> {
+//!     html!(cx,
 //!         section.panel {
 //!             h2 { (title) }
 //!             (body)
 //!         }
-//!     }
+//!     )
 //! }
 //!
 //! let names = ["Lyra", "Bon Bon"];
-//! let page = html! {
-//!     @panel("Ponies") {
+//! let cx = &Scope::new();
+//! let page = html!(cx,
+//!     @panel(cx, "Ponies") {
 //!         ul { @for name in names { li { (name) } } }
 //!     }
-//! };
+//! );
 //! assert_eq!(
 //!     page.render(),
 //!     "<section class=\"panel\"><h2>Ponies</h2><ul><li>Lyra</li><li>Bon Bon</li></ul></section>",
@@ -36,17 +38,20 @@ extern crate alloc;
 mod buffer;
 mod html;
 mod render;
+mod scope;
 
 pub use buffer::Buffer;
-/// Builds an [`Html`] from a template.
+/// Builds an [`Html`] from a template, as `html!(scope, ..)`.
 pub use gaud_macros::html;
 /// Renders a template into a [`Buffer`], as `html_to!(buf, ..)`.
 pub use gaud_macros::html_to;
 pub use html::Html;
 pub use render::{Raw, Render, Text};
+pub use scope::Scope;
 
 #[doc(hidden)]
 pub mod __private {
+    pub use crate::html::{Record, Static};
     use crate::{Buffer, Render, Text};
     use core::fmt::Display;
 

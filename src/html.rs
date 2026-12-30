@@ -3,68 +3,127 @@ use alloc::boxed::Box;
 use alloc::string::String;
 use core::fmt;
 use core::marker::PhantomData;
-use core::mem::{self, MaybeUninit};
-
-const INLINE_WORDS: usize = 4;
-
-type Data = MaybeUninit<[*const (); INLINE_WORDS]>;
-type Closure<'a> = dyn Fn(&mut Buffer) + 'a;
+use core::mem;
+use core::ptr::{self, NonNull};
 
 /// A piece of HTML that hasn't been rendered yet.
 ///
-/// This is what [`html!`](crate::html) returns. It's a closure with its type
-/// erased, so every template has this one type no matter what it contains or
-/// captures. Closures that capture up to four pointers worth of data are
-/// stored inline, larger ones are boxed.
+/// This is what [`html!`](crate::html) returns. It's one pointer to a closure
+/// that a [`Scope`](crate::Scope) keeps, with the type of the closure erased,
+/// so every template has this one type no matter what it contains or captures.
 pub struct Html<'a> {
-    // Holds either the closure itself or a pointer to it on the heap. Only
-    // `call` and `drop` know which, and what type it has.
-    data: Data,
-    call: unsafe fn(*const Data, &mut Buffer),
-    drop: Option<unsafe fn(*mut Data)>,
+    record: NonNull<Header>,
+    // We own the closure in the record, even though not its memory.
     marker: PhantomData<Box<Closure<'a>>>,
 }
 
-impl<'a> Html<'a> {
-    /// Creates an `Html` that calls `f` to render itself.
-    ///
-    /// Passing a reference to a closure also works and never allocates.
-    pub fn new<F: Fn(&mut Buffer) + 'a>(f: F) -> Self {
-        let mut data = Data::uninit();
-        let fits =
-            const { size_of::<F>() <= size_of::<Data>() && align_of::<F>() <= align_of::<Data>() };
+type Closure<'a> = dyn Fn(&mut Buffer) + 'a;
 
-        if fits {
-            // SAFETY: `data` is large enough and aligned for an `F`.
-            unsafe { data.as_mut_ptr().cast::<F>().write(f) };
-            Html {
-                data,
-                call: call_inline::<F>,
-                drop: mem::needs_drop::<F>().then_some(drop_inline::<F> as _),
-                marker: PhantomData,
-            }
-        } else {
-            let f = Box::into_raw(Box::new(f));
-            // SAFETY: `data` is large enough and aligned for a pointer.
-            unsafe { data.as_mut_ptr().cast::<*mut F>().write(f) };
-            Html {
-                data,
-                call: call_boxed::<F>,
-                drop: Some(drop_boxed::<F>),
-                marker: PhantomData,
-            }
+/// The start of every record that an [`Html`] can point to.
+///
+/// Both functions take the header they're in, and know what comes after it.
+pub(crate) struct Header {
+    render: unsafe fn(NonNull<Header>, &mut Buffer),
+    /// Called when the `Html` is dropped. `None` if there's nothing to drop,
+    /// or if the record is dropped by something else.
+    drop: Option<unsafe fn(NonNull<Header>)>,
+}
+
+/// A closure with a [`Header`] in front of it.
+#[repr(C)]
+pub struct Record<F> {
+    header: Header,
+    closure: F,
+}
+
+impl<F: Fn(&mut Buffer)> Record<F> {
+    /// Creates a record that's dropped as a normal value, by whoever holds it.
+    pub fn new(closure: F) -> Self {
+        Record {
+            header: Header {
+                render: render_closure::<F>,
+                drop: None,
+            },
+            closure,
         }
     }
 
-    /// Creates an `Html` from a string that's already HTML. It isn't escaped.
-    pub const fn from_static(html: &'static str) -> Html<'static> {
-        let mut data = Data::uninit();
-        // SAFETY: `data` is large enough and aligned for a `&str`.
-        unsafe { data.as_mut_ptr().cast::<&'static str>().write(html) };
+    /// Creates a record that's dropped by the `Html` pointing to it.
+    pub(crate) fn owned(closure: F) -> Self {
+        let drop = mem::needs_drop::<F>().then_some(drop_closure::<F> as _);
+        Record {
+            header: Header {
+                render: render_closure::<F>,
+                drop,
+            },
+            closure,
+        }
+    }
+
+    /// Returns an `Html` that renders this record for as long as it's borrowed.
+    pub fn html(&self) -> Html<'_> {
+        // The pointer has to come from the whole record and not just from
+        // `self.header`, as it's also used to get to the closure.
+        let header = NonNull::from(self).cast::<Header>();
+        // SAFETY: The record outlives the borrow and has no `drop` set.
+        unsafe { Html::from_header(header) }
+    }
+}
+
+unsafe fn render_closure<F: Fn(&mut Buffer)>(header: NonNull<Header>, buf: &mut Buffer) {
+    // SAFETY: This is only put into the header of a `Record<F>`, and the
+    // header is at the start of it.
+    unsafe { (header.cast::<Record<F>>().as_ref().closure)(buf) }
+}
+
+unsafe fn drop_closure<F>(header: NonNull<Header>) {
+    // SAFETY: As above, and the one `Html` that owns the record is being
+    // dropped.
+    unsafe { ptr::drop_in_place(&raw mut (*header.cast::<Record<F>>().as_ptr()).closure) }
+}
+
+/// A string of HTML with a [`Header`] in front of it.
+#[repr(C)]
+pub struct Static {
+    header: Header,
+    html: &'static str,
+}
+
+impl Static {
+    pub const fn new(html: &'static str) -> Self {
+        Static {
+            header: Header {
+                render: render_static,
+                drop: None,
+            },
+            html,
+        }
+    }
+}
+
+unsafe fn render_static(header: NonNull<Header>, buf: &mut Buffer) {
+    // SAFETY: This is only put into the header of a `Static`.
+    buf.push_unescaped(unsafe { header.cast::<Static>().as_ref().html });
+}
+
+impl<'a> Html<'a> {
+    /// # Safety
+    ///
+    /// `header` has to be the start of a record that stays valid for `'a`. If
+    /// it has a `drop`, nothing else may drop the record or point an `Html`
+    /// to it.
+    pub(crate) unsafe fn from_header(header: NonNull<Header>) -> Self {
         Html {
-            data,
-            call: call_static,
-            drop: None,
+            record: header,
+            marker: PhantomData,
+        }
+    }
+
+    #[doc(hidden)]
+    pub const fn from_static(record: &'static Static) -> Html<'static> {
+        Html {
+            // SAFETY: A reference is never null.
+            record: unsafe { NonNull::new_unchecked(ptr::from_ref(record).cast_mut().cast()) },
             marker: PhantomData,
         }
     }
@@ -73,48 +132,14 @@ impl<'a> Html<'a> {
     pub fn render(&self) -> String {
         Render::render(self)
     }
-
-    /// Returns an `Html` that renders this one.
-    ///
-    /// `Html` can't be cloned, so this is how the same fragment is handed to
-    /// several components.
-    pub fn by_ref(&self) -> Html<'_> {
-        Html::new(move |buf: &mut Buffer| self.render_to(buf))
-    }
-}
-
-unsafe fn call_inline<F: Fn(&mut Buffer)>(data: *const Data, buf: &mut Buffer) {
-    // SAFETY: `Html::new` stored an `F` in `data`.
-    unsafe { (*data.cast::<F>())(buf) }
-}
-
-unsafe fn drop_inline<F>(data: *mut Data) {
-    // SAFETY: `Html::new` stored an `F` in `data`, and this is only called
-    // from `Html::drop`.
-    unsafe { data.cast::<F>().drop_in_place() }
-}
-
-unsafe fn call_boxed<F: Fn(&mut Buffer)>(data: *const Data, buf: &mut Buffer) {
-    // SAFETY: `Html::new` stored a pointer to a live `Box<F>` in `data`.
-    unsafe { (**data.cast::<*mut F>())(buf) }
-}
-
-unsafe fn drop_boxed<F>(data: *mut Data) {
-    // SAFETY: `Html::new` stored a pointer from `Box::into_raw` in `data`,
-    // and this is only called from `Html::drop`.
-    unsafe { drop(Box::from_raw(*data.cast::<*mut F>())) }
-}
-
-unsafe fn call_static(data: *const Data, buf: &mut Buffer) {
-    // SAFETY: `Html::from_static` stored a `&'static str` in `data`.
-    buf.push_unescaped(unsafe { *data.cast::<&'static str>() });
 }
 
 impl Render for Html<'_> {
     #[inline]
     fn render_to(&self, buf: &mut Buffer) {
-        // SAFETY: `call` was picked by the constructor that filled `data`.
-        unsafe { (self.call)(&self.data, buf) }
+        // SAFETY: The record is valid for as long as we are, and `render` is
+        // the one that was put there for it.
+        unsafe { (self.record.as_ref().render)(self.record, buf) }
     }
 }
 
@@ -123,9 +148,12 @@ impl Drop for Html<'_> {
     // path of every place that renders a temporary `Html`.
     #[inline(never)]
     fn drop(&mut self) {
-        if let Some(drop) = self.drop {
-            // SAFETY: `drop` was picked by the constructor that filled `data`.
-            unsafe { drop(&mut self.data) }
+        // SAFETY: The record is still valid here, and a `drop` is only set
+        // for records that this `Html` is the owner of.
+        unsafe {
+            if let Some(drop) = self.record.as_ref().drop {
+                drop(self.record);
+            }
         }
     }
 }

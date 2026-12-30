@@ -1,14 +1,15 @@
-use gaud::{Html, Raw, Render, html};
+use gaud::{Html, Raw, Render, Scope, html};
 
 #[test]
 fn elements_and_text() {
-    let page = html! {
+    let cx = &Scope::new();
+    let page = html!(cx,
         !DOCTYPE
         html {
             head { meta charset="utf-8"; title { "a < b" } }
             body { p { "one" " two" } br; my-widget {} }
         }
-    };
+    );
     assert_eq!(
         page.render(),
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>a &lt; b</title></head>\
@@ -18,28 +19,30 @@ fn elements_and_text() {
 
 #[test]
 fn static_templates_are_const() {
-    const NAV: Html<'static> = html! { nav { a href="/" { "Home" } } };
+    const NAV: Html<'static> = html!(nav { a href="/" { "Home" } });
     assert_eq!(NAV.render(), "<nav><a href=\"/\">Home</a></nav>");
 }
 
 #[test]
 fn splices_are_escaped() {
+    let cx = &Scope::new();
     let text = "say \"hi\" & <b>";
-    let out = html! { p title=(text) { (text) } }.render();
+    let out = html!(cx, p title=(text) { (text) } ).render();
     assert_eq!(
         out,
         "<p title=\"say &quot;hi&quot; &amp; &lt;b&gt;\">say &quot;hi&quot; &amp; &lt;b&gt;</p>",
     );
-    assert_eq!(html! { (Raw("<hr>")) }.render(), "<hr>");
+    assert_eq!(html!(cx, (Raw("<hr>"))).render(), "<hr>");
 }
 
 #[test]
 fn splice_types() {
+    let cx = &Scope::new();
     let ip = std::net::Ipv4Addr::LOCALHOST;
-    let out = html! {
+    let out = html!(cx,
         (1u8) " " (-20i64) " " (u64::MAX) " " (1.5f64) " " (true) " " ('<') " "
         (String::from("s")) " " (ip) " " (Some(3)) (None::<u32>) " " (format_args!("{}", "<"))
-    };
+    );
     assert_eq!(
         out.render(),
         "1 -20 18446744073709551615 1.5 true &lt; s 127.0.0.1 3 &lt;",
@@ -48,14 +51,15 @@ fn splice_types() {
 
 #[test]
 fn attributes() {
+    let cx = &Scope::new();
     let on = true;
     let off = false;
     let title = Some("t");
-    let out = html! {
+    let out = html!(cx,
         input type="checkbox" checked[on] disabled[off] data-id=(7) width=100;
         a href={ "/user/" (7) "?q=" ("a&b") } title=[title] lang=[None::<&str>] "x-on:click"="go()" {}
         button hx-post="/x" aria-label="Save" {}
-    };
+    );
     assert_eq!(
         out.render(),
         "<input type=\"checkbox\" checked data-id=\"7\" width=\"100\">\
@@ -66,13 +70,14 @@ fn attributes() {
 
 #[test]
 fn class_and_id_shorthand() {
+    let cx = &Scope::new();
     let active = true;
     let kind = "warn";
-    let out = html! {
+    let out = html!(cx,
         div.card.is-active[active].hidden[!active].(kind)."md:flex"#main-1 {}
         .w-4.-mt-2 {}
         #(kind) {}
-    };
+    );
     assert_eq!(
         out.render(),
         "<div class=\"card is-active warn md:flex\" id=\"main-1\"></div>\
@@ -82,8 +87,9 @@ fn class_and_id_shorthand() {
 
 #[test]
 fn control_flow() {
+    let cx = &Scope::new();
     let items = vec![("a", 1), ("b", 2), ("c", 3)];
-    let out = html! {
+    let out = html!(cx,
         @for (name, n) in &items {
             @if *n == 1 { i { (name) } } @else if *n == 2 { b { (name) } } @else { (name) }
         }
@@ -96,21 +102,23 @@ fn control_flow() {
         @if let Some((name, _)) = items.first() { (name) }
         @let mut left = vec![1, 0];
         @while let Some(n) = left.pop() { (n) }
-    };
+    );
     assert_eq!(out.render(), "<i>a</i><b>b</b>csixa01");
 }
 
 #[test]
 fn let_is_scoped_to_its_block() {
+    let cx = &Scope::new();
     let x = 1;
-    let out = html! { p { @let x = 2; (x) } (x) };
+    let out = html!(cx, p { @let x = 2; (x) } (x) );
     assert_eq!(out.render(), "<p>2</p>1");
 }
 
 #[test]
 fn string_literal_forms() {
-    let out = html! { "tab\there \u{e9} \x41" r#"raw "q""# "a\
-    b" };
+    let cx = &Scope::new();
+    let out = html!(cx, "tab\there \u{e9} \x41" r#"raw "q""# "a\
+    b" );
     assert_eq!(
         out.render(),
         "tab\there é A&quot;q&quot;ab".replace("A&quot;", "Araw &quot;")
@@ -119,6 +127,7 @@ fn string_literal_forms() {
 
 #[test]
 fn display_fallback_prefers_render() {
+    let cx = &Scope::new();
     struct Loud;
     impl std::fmt::Display for Loud {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -130,5 +139,5 @@ fn display_fallback_prefers_render() {
             buf.push_unescaped("<b>render</b>");
         }
     }
-    assert_eq!(html! { (Loud) }.render(), "<b>render</b>");
+    assert_eq!(html!(cx, (Loud)).render(), "<b>render</b>");
 }

@@ -1,4 +1,4 @@
-use gaud::{Buffer, Html, Render, html};
+use gaud::{Buffer, Html, Render, Scope, html, html_to};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -8,21 +8,21 @@ struct Item {
     tags: Vec<String>,
 }
 
-fn badge(tag: &str) -> Html<'_> {
-    html! { span.badge { (tag) } }
+fn badge<'a>(cx: &'a Scope, tag: &'a str) -> Html<'a> {
+    html!(cx, span.badge { (tag) })
 }
 
-fn card(item: &Item) -> Html<'_> {
-    html! {
+fn card<'a>(cx: &'a Scope, item: &'a Item) -> Html<'a> {
+    html!(cx,
         div.card id={ "i" (item.id) } {
             h2 { (item.name) }
-            @for tag in &item.tags { (badge(tag)) }
+            @for tag in &item.tags { (badge(cx, tag)) }
         }
-    }
+    )
 }
 
-fn panel<'a>(title: &'a str, body: Html<'a>) -> Html<'a> {
-    html! { section { h1 { (title) } (body) } }
+fn panel<'a>(cx: &'a Scope, title: &'a str, body: Html<'a>) -> Html<'a> {
+    html!(cx, section { h1 { (title) } (body) })
 }
 
 fn item() -> Item {
@@ -38,8 +38,9 @@ const CARD: &str = "<div class=\"card\" id=\"i7\"><h2>Lyra</h2>\
 
 #[test]
 fn functions_compose() {
+    let cx = &Scope::new();
     let item = item();
-    let page = panel("Items", card(&item));
+    let page = panel(cx, "Items", card(cx, &item));
     assert_eq!(
         page.render(),
         format!("<section><h1>Items</h1>{CARD}</section>")
@@ -48,15 +49,16 @@ fn functions_compose() {
 
 #[test]
 fn children_blocks() {
+    let cx = &Scope::new();
     let item = item();
     // `note` is moved into the outer template, the children only borrow it.
     let note = String::from("note");
-    let page = html! {
-        @panel("Outer") {
-            @panel(&note) { (card(&item)) p { (note) } }
-            @panel("Empty") {}
+    let page = html!(cx,
+        @panel(cx, "Outer") {
+            @panel(cx, &note) { (card(cx, &item)) p { (note) } }
+            @panel(cx, "Empty") {}
         }
-    };
+    );
     assert_eq!(
         page.render(),
         format!(
@@ -67,14 +69,38 @@ fn children_blocks() {
 }
 
 #[test]
+fn components_can_borrow_what_only_lives_during_the_render() {
+    let cx = &Scope::new();
+    let page = html!(cx,
+        @for n in 0..3 {
+            @let label = format!("tag {n}");
+            (badge(cx, &label))
+            @panel(cx, &label) { (n) (badge(cx, &n.to_string())) }
+        }
+    );
+    let one = |n| {
+        format!(
+            "<span class=\"badge\">tag {n}</span><section><h1>tag {n}</h1>{n}\
+             <span class=\"badge\">{n}</span></section>"
+        )
+    };
+    assert_eq!(page.render(), [one(0), one(1), one(2)].concat());
+}
+
+#[test]
 fn branches_have_one_type() {
-    fn pick(big: bool, item: &Item) -> Html<'_> {
-        if big { card(item) } else { badge(&item.name) }
+    fn pick<'a>(cx: &'a Scope, big: bool, item: &'a Item) -> Html<'a> {
+        if big {
+            card(cx, item)
+        } else {
+            badge(cx, &item.name)
+        }
     }
+    let cx = &Scope::new();
     let item = item();
-    assert_eq!(pick(true, &item).render(), CARD);
+    assert_eq!(pick(cx, true, &item).render(), CARD);
     assert_eq!(
-        pick(false, &item).render(),
+        pick(cx, false, &item).render(),
         "<span class=\"badge\">Lyra</span>"
     );
 }
@@ -82,12 +108,13 @@ fn branches_have_one_type() {
 #[test]
 fn recursion() {
     struct Tree(u32, Vec<Tree>);
-    fn tree(t: &Tree) -> Html<'_> {
-        html! { li { (t.0) @if !t.1.is_empty() { ul { @for kid in &t.1 { (tree(kid)) } } } } }
+    fn tree<'a>(cx: &'a Scope, t: &'a Tree) -> Html<'a> {
+        html!(cx, li { (t.0) @if !t.1.is_empty() { ul { @for kid in &t.1 { (tree(cx, kid)) } } } })
     }
+    let cx = &Scope::new();
     let t = Tree(1, vec![Tree(2, vec![]), Tree(3, vec![Tree(4, vec![])])]);
     assert_eq!(
-        tree(&t).render(),
+        tree(cx, &t).render(),
         "<li>1<ul><li>2</li><li>3<ul><li>4</li></ul></li></ul></li>",
     );
 }
@@ -100,17 +127,18 @@ fn html_in_fields_and_dyn() {
     }
     impl Render for Layout<'_> {
         fn render_to(&self, buf: &mut Buffer) {
-            html! { aside { (self.sidebar) } main { (self.main) } }.render_to(buf);
+            html_to!(buf, aside { (self.sidebar) } main { (self.main) });
         }
     }
 
+    let cx = &Scope::new();
     let item = item();
     let layout = Layout {
-        sidebar: badge("side"),
-        main: card(&item),
+        sidebar: badge(cx, "side"),
+        main: card(cx, &item),
     };
     let parts: Vec<Box<dyn Render>> = vec![Box::new(layout), Box::new("<tail>")];
-    let out = html! { @for part in &parts { (part) } }.render();
+    let out = html!(cx, @for part in &parts { (part) }).render();
     assert_eq!(
         out,
         format!("<aside><span class=\"badge\">side</span></aside><main>{CARD}</main>&lt;tail&gt;"),
@@ -118,39 +146,58 @@ fn html_in_fields_and_dyn() {
 }
 
 #[test]
+fn fragments_in_a_vec() {
+    let cx = &Scope::new();
+    let names = ["a", "b", "c"];
+    let tabs: Vec<Html> = names.iter().map(|name| badge(cx, name)).collect();
+    let out = html!(cx, nav { @for tab in &tabs { (tab) } }).render();
+    assert_eq!(
+        out,
+        "<nav><span class=\"badge\">a</span><span class=\"badge\">b</span>\
+         <span class=\"badge\">c</span></nav>",
+    );
+}
+
+#[test]
 fn rendering_is_lazy_and_repeatable() {
+    let cx = &Scope::new();
     let calls = &Cell::new(0);
-    let counter = html! { ({ calls.set(calls.get() + 1); calls.get() }) };
+    let counter = html!(
+        cx,
+        ({
+            calls.set(calls.get() + 1);
+            calls.get()
+        })
+    );
     assert_eq!(calls.get(), 0);
-    let twice = html! { (counter) "," (counter.by_ref()) };
+    let twice = html!(cx, (counter) "," (cx.by_ref(&counter)));
     assert_eq!(twice.render(), "1,2");
     assert_eq!(twice.render(), "3,4");
 }
 
 #[test]
-fn owned_captures_are_dropped_once() {
-    // Small enough to be stored inline.
+fn owned_captures_are_dropped_with_the_html() {
+    let cx = &Scope::new();
     let small = Rc::new(String::from("small"));
-    // Too large for that, so it's boxed.
     let large = [
         Rc::new(String::from("large")),
-        Rc::default(),
         Rc::default(),
         Rc::default(),
         Rc::default(),
     ];
 
     let (s, l) = (small.clone(), large.clone());
-    let inline = html! { (s) };
-    let boxed = html! { @for part in &l { (part) } };
+    let one = html!(cx, (s));
+    let many = html!(cx, @for part in &l { (part) });
     assert_eq!(
         (Rc::strong_count(&small), Rc::strong_count(&large[0])),
         (2, 2)
     );
 
-    let moved = panel("t", html! { (inline) (boxed) });
-    assert_eq!(moved.render(), "<section><h1>t</h1>smalllarge</section>");
-    drop(moved);
+    // Both end up inside `nested`, and dropping it has to reach them.
+    let nested = panel(cx, "t", html!(cx, (one)(many)));
+    assert_eq!(nested.render(), "<section><h1>t</h1>smalllarge</section>");
+    drop(nested);
     assert_eq!(
         (Rc::strong_count(&small), Rc::strong_count(&large[0])),
         (1, 1)
@@ -158,21 +205,62 @@ fn owned_captures_are_dropped_once() {
 }
 
 #[test]
-fn over_aligned_captures() {
+fn captures_of_any_size_and_alignment() {
     #[derive(Clone, Copy)]
     #[repr(align(64))]
     struct Wide(u8);
+
+    let cx = &Scope::new();
     let wide = Wide(9);
-    let page = html! { (wide.0) };
-    assert_eq!(page.render(), "9");
+    let big = [7u64; 100];
+    let small = html!(cx, (1u8));
+    let aligned = html!(cx, (wide.0));
+    let large = html!(cx, (big.iter().sum::<u64>()));
+    assert_eq!(html!(cx, (small)(aligned)(large)).render(), "19700");
+}
+
+#[test]
+fn scope_grows_and_resets() {
+    let mut scope = Scope::with_capacity(64);
+    let numbers: Vec<u64> = (0..2000).collect();
+    for _ in 0..3 {
+        let cx = &scope;
+        let parts: Vec<Html> = numbers.iter().map(|n| html!(cx, (n) ",")).collect();
+        let out = html!(cx, @for part in &parts { (part) }).render();
+        assert_eq!(
+            out.len(),
+            numbers
+                .iter()
+                .map(|n| n.to_string().len() + 1)
+                .sum::<usize>()
+        );
+        scope.reset();
+    }
 }
 
 #[test]
 fn renders_into_an_existing_string() {
+    let cx = &Scope::new();
     let mut buf = Buffer::from_string(String::from("<!-- cached -->"));
-    badge("x").render_to(&mut buf);
+    badge(cx, "x").render_to(&mut buf);
     assert_eq!(
         buf.into_string(),
         "<!-- cached --><span class=\"badge\">x</span>"
+    );
+}
+
+#[test]
+fn writing_into_a_buffer() {
+    fn row(buf: &mut Buffer, cx: &Scope, n: &str) -> Result<(), std::num::ParseIntError> {
+        html_to!(buf, tr { td { (n.parse::<u32>()?) } td { (badge(cx, n)) } });
+        Ok(())
+    }
+    let cx = &Scope::new();
+    let mut buf = Buffer::new();
+    row(&mut buf, cx, "4").unwrap();
+    assert!(row(&mut buf, cx, "x").is_err());
+    assert_eq!(
+        buf.into_string(),
+        "<tr><td>4</td><td><span class=\"badge\">4</span></td></tr><tr><td>",
     );
 }

@@ -10,13 +10,16 @@ use quote::quote;
 
 #[proc_macro]
 pub fn html(input: TokenStream) -> TokenStream {
-    match syn::parse::<ast::Template>(input) {
-        Ok(template) => generate::html(&template),
+    let fragment =
+        syn::parse::<ast::Fragment>(input).and_then(|fragment| generate::html(&fragment));
+    match fragment {
+        Ok(html) => html,
         Err(err) => {
             // The macro still has to evaluate to an `Html`, as the caller
             // would otherwise get type errors on top of the real one.
             let err = err.to_compile_error();
-            quote!({ #err ::gaud::Html::from_static("") })
+            let empty = generate::static_html("");
+            quote!({ #err #empty })
         }
     }
     .into()

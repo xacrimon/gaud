@@ -18,6 +18,13 @@ pub enum Context {
 
 pub struct Template(pub Vec<Node>);
 
+/// The input of `html!`, a template with the scope that keeps its captures
+/// in front. A template without dynamic parts doesn't need one.
+pub struct Fragment {
+    pub scope: Option<Expr>,
+    pub template: Template,
+}
+
 /// The input of `html_to!`, a buffer followed by a template.
 pub struct Write {
     pub buffer: Expr,
@@ -133,6 +140,24 @@ pub struct Arm {
 impl Parse for Template {
     fn parse(input: ParseStream) -> Result<Self> {
         nodes(input, Context::Node).map(Template)
+    }
+}
+
+impl Parse for Fragment {
+    fn parse(input: ParseStream) -> Result<Self> {
+        // A template never has a `,` at this level, so an expression with
+        // one after it can only be the scope.
+        let ahead = input.fork();
+        let scope = match ahead.parse::<Expr>() {
+            Ok(scope) if ahead.peek(Token![,]) => {
+                input.parse::<Expr>()?;
+                input.parse::<Token![,]>()?;
+                Some(scope)
+            }
+            _ => None,
+        };
+        let template = input.parse()?;
+        Ok(Fragment { scope, template })
     }
 }
 
