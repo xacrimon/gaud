@@ -11,6 +11,9 @@ use core::ptr::{self, NonNull};
 /// This is what [`html!`](crate::html) returns. It's one pointer to a closure
 /// that a [`Scope`](crate::Scope) keeps, with the type of the closure erased,
 /// so every template has this one type no matter what it contains or captures.
+///
+/// What a template captures has to be `Send + Sync`, which makes this both
+/// as well.
 pub struct Html<'a> {
     record: NonNull<Header>,
     // We own the closure in the record, even though not its memory.
@@ -36,7 +39,7 @@ pub struct Record<F> {
     closure: F,
 }
 
-impl<F: Fn(&mut Buffer)> Record<F> {
+impl<F: Fn(&mut Buffer) + Send + Sync> Record<F> {
     /// Creates a record that's dropped as a normal value, by whoever holds it.
     pub fn new(closure: F) -> Self {
         Record {
@@ -62,11 +65,8 @@ impl<F: Fn(&mut Buffer)> Record<F> {
 
     /// Returns an `Html` that renders this record for as long as it's borrowed.
     pub fn html(&self) -> Html<'_> {
-        // The pointer has to come from the whole record and not just from
-        // `self.header`, as it's also used to get to the closure.
-        let header = NonNull::from(self).cast::<Header>();
         // SAFETY: The record outlives the borrow and has no `drop` set.
-        unsafe { Html::from_header(header) }
+        unsafe { Html::from_record(ptr::from_ref(self).cast_mut()) }
     }
 }
 
@@ -109,12 +109,14 @@ unsafe fn render_static(header: NonNull<Header>, buf: &mut Buffer) {
 impl<'a> Html<'a> {
     /// # Safety
     ///
-    /// `header` has to be the start of a record that stays valid for `'a`. If
-    /// it has a `drop`, nothing else may drop the record or point an `Html`
-    /// to it.
-    pub(crate) unsafe fn from_header(header: NonNull<Header>) -> Self {
+    /// `record` has to stay valid for `'a`. If it's an owned one, nothing
+    /// else may drop it or point an `Html` to it.
+    pub(crate) unsafe fn from_record<F>(record: *mut Record<F>) -> Self {
         Html {
-            record: header,
+            // The pointer is to the whole record and not just to its header,
+            // as it's also used to get to the closure. SAFETY: The caller
+            // gave us a valid pointer.
+            record: unsafe { NonNull::new_unchecked(record.cast()) },
             marker: PhantomData,
         }
     }
@@ -133,6 +135,11 @@ impl<'a> Html<'a> {
         Render::render(self)
     }
 }
+
+// SAFETY: The closure in a record is `Send + Sync`, which both ways of making
+// a record ask for, and the other thing an `Html` can point to is a constant.
+unsafe impl Send for Html<'_> {}
+unsafe impl Sync for Html<'_> {}
 
 impl Render for Html<'_> {
     #[inline]

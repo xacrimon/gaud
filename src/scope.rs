@@ -1,13 +1,18 @@
 use crate::html::Record;
 use crate::{Buffer, Html, Render};
 use alloc::alloc::{Layout, alloc, dealloc, handle_alloc_error};
-use alloc::vec::Vec;
-use core::cell::{Cell, RefCell};
 use core::fmt;
-use core::ptr::{self, NonNull};
+use core::ptr;
+use core::sync::atomic::{AtomicIsize, AtomicPtr, Ordering};
 
-const FIRST_CHUNK: usize = 4096;
-const CHUNK_ALIGN: usize = 16;
+/// What everything in a chunk is aligned to. Records that need more than
+/// this get extra room to be moved up into.
+const ALIGN: usize = 16;
+const HEADER_SIZE: usize = size_of::<Chunk>();
+/// What we guess the allocator adds to a chunk. Chunks are sized so that
+/// they're a round number with this on top, which wastes the least memory.
+const MALLOC_OVERHEAD: usize = 16;
+const PAGE_SIZE: usize = 4096;
 
 /// Keeps what templates capture, so that an [`Html`] is only a pointer.
 ///
@@ -15,24 +20,131 @@ const CHUNK_ALIGN: usize = 16;
 /// Dropping the `Html` drops the closure, but the memory is only given back
 /// by [`reset`](Scope::reset) or by dropping the scope, so a scope should
 /// live for about one render.
+///
+/// A scope can be used from several threads at once, and can be held across
+/// an `.await`.
 pub struct Scope {
-    next: Cell<*mut u8>,
-    end: Cell<*mut u8>,
-    chunks: RefCell<Vec<Chunk>>,
+    /// The chunk that records are currently taken from. Never null.
+    chunk: AtomicPtr<Chunk>,
 }
 
+/// The header of a block of memory, which is followed by `capacity` bytes
+/// that records are handed out from, last byte first.
+#[repr(C, align(16))]
 struct Chunk {
-    start: NonNull<u8>,
-    layout: Layout,
+    /// The chunk that was in use before this one, or null.
+    prev: *mut Chunk,
+    capacity: usize,
+    /// How many of the bytes haven't been handed out. This goes below zero
+    /// when two threads race for the last of them, and then stays there.
+    free: AtomicIsize,
+}
+
+struct Empty(Chunk);
+
+// SAFETY: `EMPTY` is never written to, as nothing fits into it.
+unsafe impl Sync for Empty {}
+
+/// What a scope points to before it has any memory, so that taking a record
+/// doesn't have to check for that.
+static EMPTY: Empty = Empty(Chunk {
+    prev: ptr::null_mut(),
+    capacity: 0,
+    free: AtomicIsize::new(0),
+});
+
+const EMPTY_CHUNK: *mut Chunk = (&raw const EMPTY.0).cast_mut();
+
+impl Chunk {
+    /// Allocates a chunk with room for `size` bytes, or twice the capacity
+    /// of `prev` if that's more.
+    fn new(prev: *mut Chunk, size: usize) -> *mut Chunk {
+        // SAFETY: `prev` is `EMPTY_CHUNK` or a chunk of the scope.
+        let doubled = unsafe { (*prev).capacity }.saturating_mul(2);
+        let overhead = HEADER_SIZE + MALLOC_OVERHEAD;
+        let total = size
+            .max(doubled)
+            .checked_add(overhead)
+            .expect("capacity overflow");
+        let total = if total <= PAGE_SIZE {
+            PAGE_SIZE
+        } else {
+            total
+                .checked_next_multiple_of(PAGE_SIZE)
+                .expect("capacity overflow")
+        };
+        let capacity = total - overhead;
+
+        let layout = Chunk::layout(capacity);
+        // SAFETY: `layout` isn't zero sized.
+        let chunk = unsafe { alloc(layout) }.cast::<Chunk>();
+        if chunk.is_null() {
+            handle_alloc_error(layout);
+        }
+        // SAFETY: We just allocated this with room for the header.
+        unsafe {
+            chunk.write(Chunk {
+                prev: if prev == EMPTY_CHUNK {
+                    ptr::null_mut()
+                } else {
+                    prev
+                },
+                capacity,
+                free: AtomicIsize::new(capacity as isize),
+            });
+        }
+        chunk
+    }
+
+    fn layout(capacity: usize) -> Layout {
+        Layout::from_size_align(HEADER_SIZE + capacity, ALIGN).expect("capacity overflow")
+    }
+
+    /// Takes `size` bytes out of `chunk`, if it has that many left.
+    ///
+    /// # Safety
+    ///
+    /// `chunk` has to be `EMPTY_CHUNK` or a chunk of a scope that's borrowed.
+    unsafe fn take(chunk: *mut Chunk, size: usize) -> Option<*mut u8> {
+        // SAFETY: The caller says that `chunk` is valid.
+        let free = unsafe { &(*chunk).free };
+        // This is only here to keep a full chunk from being counted down
+        // forever. The subtraction below is what decides who gets the bytes.
+        if free.load(Ordering::Relaxed) < size as isize {
+            return None;
+        }
+        let left = free.fetch_sub(size as isize, Ordering::Relaxed) - size as isize;
+        if left < 0 {
+            return None;
+        }
+        // SAFETY: `left..left + size` is inside the chunk's capacity, and
+        // nobody else was handed any of it.
+        Some(unsafe { chunk.cast::<u8>().add(HEADER_SIZE + left as usize) })
+    }
+
+    /// Frees `chunk` and every chunk before it.
+    ///
+    /// # Safety
+    ///
+    /// `chunk` has to be null or come from [`Chunk::new`], and nothing may
+    /// point into it or the chunks before it.
+    unsafe fn free_all(mut chunk: *mut Chunk) {
+        while !chunk.is_null() {
+            // SAFETY: The caller says that `chunk` is valid and unused.
+            unsafe {
+                let (prev, capacity) = ((*chunk).prev, (*chunk).capacity);
+                dealloc(chunk.cast(), Chunk::layout(capacity));
+                chunk = prev;
+            }
+        }
+    }
 }
 
 impl Scope {
     /// Creates an empty scope. It doesn't allocate until it's used.
     pub const fn new() -> Self {
         Scope {
-            next: Cell::new(ptr::null_mut()),
-            end: Cell::new(ptr::null_mut()),
-            chunks: RefCell::new(Vec::new()),
+            chunk: AtomicPtr::new(EMPTY_CHUNK),
         }
     }
 
@@ -40,21 +152,26 @@ impl Scope {
     pub fn with_capacity(capacity: usize) -> Self {
         let scope = Scope::new();
         if capacity > 0 {
-            scope.grow(capacity);
+            scope
+                .chunk
+                .store(Chunk::new(EMPTY_CHUNK, capacity), Ordering::Release);
         }
         scope
     }
 
     /// Creates an `Html` that calls `f` to render itself.
     #[inline]
-    pub fn html<'a, F: Fn(&mut Buffer) + 'a>(&'a self, f: F) -> Html<'a> {
+    pub fn html<'a, F>(&'a self, f: F) -> Html<'a>
+    where
+        F: Fn(&mut Buffer) + Send + Sync + 'a,
+    {
         let record = self.alloc(Layout::new::<Record<F>>()).cast::<Record<F>>();
         // SAFETY: `record` is ours for as long as `self` is borrowed, and
         // it's sized and aligned for a `Record<F>`. The `Html` we return is
         // the only pointer to it.
         unsafe {
             record.write(Record::owned(f));
-            Html::from_header(record.cast())
+            Html::from_record(record)
         }
     }
 
@@ -67,69 +184,77 @@ impl Scope {
     /// Gives back the memory of everything that was put in the scope, and
     /// keeps the largest piece of it around for reuse.
     pub fn reset(&mut self) {
-        let chunks = self.chunks.get_mut();
-        let Some(last) = chunks.pop() else {
+        let chunk = *self.chunk.get_mut();
+        if chunk == EMPTY_CHUNK {
             return;
-        };
-        for chunk in chunks.drain(..) {
-            // SAFETY: The chunk came from `alloc` with this layout, and
-            // nothing points into it, as that would borrow `self`.
-            unsafe { dealloc(chunk.start.as_ptr(), chunk.layout) };
         }
-        self.next.set(last.start.as_ptr());
-        // SAFETY: `layout.size()` is the size of the chunk.
-        self.end
-            .set(unsafe { last.start.as_ptr().add(last.layout.size()) });
-        chunks.push(last);
-    }
-
-    fn alloc(&self, layout: Layout) -> NonNull<u8> {
-        let next = self.next.get();
-        let padding = next.align_offset(layout.align());
-        let available = self.end.get() as usize - next as usize;
-        if padding.saturating_add(layout.size()) > available {
-            // A new chunk is aligned for anything that fits `CHUNK_ALIGN`,
-            // the padding is for what doesn't.
-            self.grow(layout.size() + layout.align());
-            return self.alloc(layout);
-        }
-
-        // SAFETY: We just checked that this stays inside the chunk, which
-        // also means that `next` isn't null.
+        // SAFETY: `chunk` is a chunk of ours, and nothing points into any of
+        // them, as that would borrow `self`.
         unsafe {
-            let start = next.add(padding);
-            self.next.set(start.add(layout.size()));
-            NonNull::new_unchecked(start)
+            Chunk::free_all((*chunk).prev);
+            (*chunk).prev = ptr::null_mut();
+            *(*chunk).free.get_mut() = (*chunk).capacity as isize;
         }
     }
 
-    /// Makes a new chunk with at least `size` bytes the current one.
-    #[cold]
-    fn grow(&self, size: usize) {
-        let mut chunks = self.chunks.borrow_mut();
-        let doubled = chunks
-            .last()
-            .map_or(FIRST_CHUNK, |chunk| chunk.layout.size() * 2);
-        let layout =
-            Layout::from_size_align(size.max(doubled), CHUNK_ALIGN).expect("capacity overflow");
-
-        // SAFETY: `layout` isn't zero sized.
-        let Some(start) = NonNull::new(unsafe { alloc(layout) }) else {
-            handle_alloc_error(layout)
+    // This isn't inlined into `html`, as it would then be copied into every
+    // template.
+    fn alloc(&self, layout: Layout) -> *mut u8 {
+        // Sizes are rounded up so that everything stays aligned to `ALIGN`.
+        let over_aligned = if layout.align() > ALIGN {
+            layout.align()
+        } else {
+            0
         };
-        chunks.push(Chunk { start, layout });
-        self.next.set(start.as_ptr());
-        // SAFETY: The chunk is `layout.size()` bytes long.
-        self.end.set(unsafe { start.as_ptr().add(layout.size()) });
+        let size = (layout.size() + over_aligned).next_multiple_of(ALIGN);
+
+        let mut chunk = self.chunk.load(Ordering::Acquire);
+        loop {
+            // SAFETY: `chunk` is the scope's, which is borrowed.
+            if let Some(start) = unsafe { Chunk::take(chunk, size) } {
+                // SAFETY: `over_aligned` bytes were added for this.
+                return unsafe { start.add(start.align_offset(layout.align())) };
+            }
+            chunk = self.grow(chunk, size);
+        }
+    }
+
+    /// Returns a chunk to use now that `full` has no room for `size` bytes.
+    #[cold]
+    #[inline(never)]
+    fn grow(&self, full: *mut Chunk, size: usize) -> *mut Chunk {
+        let current = self.chunk.load(Ordering::Acquire);
+        if current != full {
+            // Another thread already replaced it.
+            return current;
+        }
+
+        let new = Chunk::new(current, size);
+        match self
+            .chunk
+            .compare_exchange(current, new, Ordering::AcqRel, Ordering::Acquire)
+        {
+            Ok(_) => new,
+            Err(winner) => {
+                // SAFETY: `new` was never shared, so it's still unused. Only
+                // it is freed and not the chunks before it.
+                unsafe {
+                    (*new).prev = ptr::null_mut();
+                    Chunk::free_all(new);
+                }
+                winner
+            }
+        }
     }
 }
 
 impl Drop for Scope {
     fn drop(&mut self) {
-        for chunk in self.chunks.get_mut().drain(..) {
-            // SAFETY: The chunk came from `alloc` with this layout, and
-            // nothing points into it, as that would borrow `self`.
-            unsafe { dealloc(chunk.start.as_ptr(), chunk.layout) };
+        let chunk = *self.chunk.get_mut();
+        if chunk != EMPTY_CHUNK {
+            // SAFETY: `chunk` is a chunk of ours, and nothing points into
+            // any of them, as that would borrow `self`.
+            unsafe { Chunk::free_all(chunk) };
         }
     }
 }

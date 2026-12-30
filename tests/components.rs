@@ -1,6 +1,6 @@
 use gaud::{Buffer, Html, Render, Scope, html, html_to};
-use std::cell::Cell;
-use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 struct Item {
     id: u32,
@@ -137,7 +137,7 @@ fn html_in_fields_and_dyn() {
         sidebar: badge(cx, "side"),
         main: card(cx, &item),
     };
-    let parts: Vec<Box<dyn Render>> = vec![Box::new(layout), Box::new("<tail>")];
+    let parts: Vec<Box<dyn Render + Send + Sync>> = vec![Box::new(layout), Box::new("<tail>")];
     let out = html!(cx, @for part in &parts { (part) }).render();
     assert_eq!(
         out,
@@ -161,15 +161,9 @@ fn fragments_in_a_vec() {
 #[test]
 fn rendering_is_lazy_and_repeatable() {
     let cx = &Scope::new();
-    let calls = &Cell::new(0);
-    let counter = html!(
-        cx,
-        ({
-            calls.set(calls.get() + 1);
-            calls.get()
-        })
-    );
-    assert_eq!(calls.get(), 0);
+    let calls = &AtomicU32::new(0);
+    let counter = html!(cx, (calls.fetch_add(1, Ordering::Relaxed) + 1));
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
     let twice = html!(cx, (counter) "," (cx.by_ref(&counter)));
     assert_eq!(twice.render(), "1,2");
     assert_eq!(twice.render(), "3,4");
@@ -178,19 +172,19 @@ fn rendering_is_lazy_and_repeatable() {
 #[test]
 fn owned_captures_are_dropped_with_the_html() {
     let cx = &Scope::new();
-    let small = Rc::new(String::from("small"));
+    let small = Arc::new(String::from("small"));
     let large = [
-        Rc::new(String::from("large")),
-        Rc::default(),
-        Rc::default(),
-        Rc::default(),
+        Arc::new(String::from("large")),
+        Arc::default(),
+        Arc::default(),
+        Arc::default(),
     ];
 
     let (s, l) = (small.clone(), large.clone());
     let one = html!(cx, (s));
     let many = html!(cx, @for part in &l { (part) });
     assert_eq!(
-        (Rc::strong_count(&small), Rc::strong_count(&large[0])),
+        (Arc::strong_count(&small), Arc::strong_count(&large[0])),
         (2, 2)
     );
 
@@ -199,7 +193,7 @@ fn owned_captures_are_dropped_with_the_html() {
     assert_eq!(nested.render(), "<section><h1>t</h1>smalllarge</section>");
     drop(nested);
     assert_eq!(
-        (Rc::strong_count(&small), Rc::strong_count(&large[0])),
+        (Arc::strong_count(&small), Arc::strong_count(&large[0])),
         (1, 1)
     );
 }
@@ -263,4 +257,71 @@ fn writing_into_a_buffer() {
         buf.into_string(),
         "<tr><td>4</td><td><span class=\"badge\">4</span></td></tr><tr><td>",
     );
+}
+
+#[test]
+fn async_components_are_send() {
+    use std::future::Future;
+    use std::pin::pin;
+    use std::task::{Context, Poll, Waker};
+
+    async fn title() -> String {
+        std::future::ready(()).await;
+        String::from("Async")
+    }
+
+    // Takes a fragment, awaits something and wraps the fragment in more HTML.
+    async fn section<'a>(cx: &'a Scope, body: Html<'a>) -> Html<'a> {
+        let title = title().await;
+        html!(cx, section { h1 { (title) } (body) })
+    }
+
+    fn assert_send<T: Send>(value: T) -> T {
+        value
+    }
+
+    let page = assert_send(async {
+        let scope = Scope::new();
+        let cx = &scope;
+        let inner = html!(cx, p { "hi" (1) });
+        let outer = section(cx, section(cx, inner).await).await;
+        outer.render()
+    });
+
+    let mut page = pin!(page);
+    let mut context = Context::from_waker(Waker::noop());
+    let Poll::Ready(page) = page.as_mut().poll(&mut context) else {
+        panic!("nothing in here waits")
+    };
+    assert_eq!(
+        page,
+        "<section><h1>Async</h1><section><h1>Async</h1><p>hi1</p></section></section>",
+    );
+}
+
+#[test]
+fn scope_is_shared_between_threads() {
+    let per_thread = if cfg!(miri) { 50 } else { 5000 };
+    let scope = Scope::with_capacity(64);
+    let cx = &scope;
+
+    let fragments: Vec<Vec<Html>> = std::thread::scope(|threads| {
+        let handles: Vec<_> = (0..4u32)
+            .map(|t| {
+                threads.spawn(move || (0..per_thread).map(|i| html!(cx, (t) "-" (i))).collect())
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| handle.join().unwrap())
+            .collect()
+    });
+
+    // If two threads were ever handed the same memory, one of these has the
+    // numbers of the other.
+    for (t, fragments) in fragments.iter().enumerate() {
+        for (i, fragment) in fragments.iter().enumerate() {
+            assert_eq!(fragment.render(), format!("{t}-{i}"));
+        }
+    }
 }
