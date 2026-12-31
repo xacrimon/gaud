@@ -3,7 +3,7 @@
 use crate::App;
 use crate::data::{Faction, Named, System};
 use crate::fmt;
-use gaud::{Buffer, Html, Render, Text, component, html};
+use gaud::{Buffer, Html, LazyText, Render, Text, component, html, html_to, text};
 
 // Icon sizes in CSS pixels.
 pub const ICON_HERO: u32 = 96;
@@ -95,40 +95,8 @@ pub fn detail(cx: &App, label: &str, value: Html) -> Html {
     )
 }
 
-/// The address of a page, which is a path with the id of an entity after
-/// it, or one that's already put together.
-#[derive(Clone, Copy)]
-pub struct Link<'a> {
-    path: &'a str,
-    id: Option<u64>,
-}
-
-impl<'a> Link<'a> {
-    pub fn to(path: &'a str, id: u64) -> Self {
-        Link { path, id: Some(id) }
-    }
-
-    pub fn at(href: &'a str) -> Self {
-        Link {
-            path: href,
-            id: None,
-        }
-    }
-}
-
-impl Render for Link<'_> {
-    fn render_to(&self, buf: &mut Buffer) {
-        buf.push_text(self.path);
-        if let Some(id) = self.id {
-            id.render_to(buf);
-        }
-    }
-}
-
-impl Text for Link<'_> {}
-
 #[component]
-pub fn entity_link(cx: &App, href: Link<'_>, name: &str) -> Html {
+pub fn entity_link(cx: &App, href: LazyText, name: &str) -> Html {
     html!(cx, a class="text-ink-strong hover:text-accent" href=(href) { (name) })
 }
 
@@ -237,13 +205,9 @@ pub struct Src {
 
 impl Render for Src {
     fn render_to(&self, buf: &mut Buffer) {
-        buf.push_unescaped("/assets/");
-        buf.push_unescaped(self.kind);
-        buf.push_unescaped("/");
-        self.id.render_to(buf);
-        buf.push_unescaped("?size=");
-        self.size.render_to(buf);
-        buf.push_text(self.variation);
+        html_to!(buf,
+            "/assets/" (self.kind) "/" (self.id) "?size=" (self.size) (self.variation)
+        );
     }
 }
 
@@ -266,7 +230,7 @@ pub fn icon(cx: &App, icon: Icon, px: u32) -> Html {
 
 /// Renders a link with the small logo and name of a corporation, alliance or faction.
 #[component]
-pub fn affiliation(cx: &App, logo: Icon, href: Link<'_>, name: &str) -> Html {
+pub fn affiliation(cx: &App, logo: Icon, href: LazyText, name: &str) -> Html {
     html!(cx,
         a class="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted hover:text-accent" href=(href) {
             @icon(logo, ICON_INLINE)
@@ -277,14 +241,20 @@ pub fn affiliation(cx: &App, logo: Icon, href: Link<'_>, name: &str) -> Html {
 
 #[component]
 pub fn corporation(cx: &App, corporation: &Named) -> Html {
-    let href = Link::to("/corporation/", corporation.id);
-    html!(cx, @affiliation(Icon::corporation(corporation.id), href, &corporation.name))
+    html!(cx,
+        @affiliation(
+            Icon::corporation(corporation.id),
+            text!("/corporation/" (corporation.id)),
+            &corporation.name,
+        )
+    )
 }
 
 #[component]
 pub fn alliance(cx: &App, alliance: &Named) -> Html {
-    let href = Link::to("/alliance/", alliance.id);
-    html!(cx, @affiliation(Icon::alliance(alliance.id), href, &alliance.name))
+    html!(cx,
+        @affiliation(Icon::alliance(alliance.id), text!("/alliance/" (alliance.id)), &alliance.name)
+    )
 }
 
 /// Renders the faction of an NPC, or the militia of a pilot, if it has a name.
@@ -293,7 +263,7 @@ pub fn faction(cx: &App, faction: &Faction) -> Html {
     html!(cx,
         @if let Some(name) = &faction.name {
             // Faction logos are served from the corporation image route.
-            @affiliation(Icon::corporation(faction.id), Link::to("/faction/", faction.id), name)
+            @affiliation(Icon::corporation(faction.id), text!("/faction/" (faction.id)), name)
         }
     )
 }
@@ -361,9 +331,9 @@ pub fn party_name(
 ) -> Html {
     html!(cx,
         @if let Some(character) = character {
-            @entity_link(Link::to("/character/", character.id), &character.name)
+            @entity_link(text!("/character/" (character.id)), &character.name)
         } @else if let (Some(ship), Some(href)) = (ship, ship_href) {
-            @entity_link(Link::at(href), &ship.name)
+            @entity_link(text!((href)), &ship.name)
         } @else {
             span class="text-ink-strong" {
                 @match ship {

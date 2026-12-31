@@ -5,7 +5,7 @@ use crate::data::{Named, Rng, Universe};
 use crate::feed::loading::{KillEntity, Show};
 use crate::routes::Activity;
 use crate::{App, Page, Who, feed, layout};
-use gaud::{Html, html};
+use gaud::{Html, html, text};
 
 pub struct Ship {
     id: u64,
@@ -24,7 +24,7 @@ fn show<'a>(cx: &'a App, found: &'a Ship) -> Html<'a> {
     let facts = found.group.as_ref().map(|group| {
         html!(cx,
             @components::fact("Group") {
-                @components::entity_link(components::Link::to("/group/", group.id), &group.name)
+                @components::entity_link(text!("/group/" (group.id)), &group.name)
             }
         )
     });

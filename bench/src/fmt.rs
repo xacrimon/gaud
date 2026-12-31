@@ -1,6 +1,6 @@
 //! How numbers and times are written on the pages.
 
-use gaud::{Buffer, Render, Text};
+use gaud::{Buffer, Fixed, Padded, Render, Text, html_to};
 use std::fmt::{self, Display, Formatter};
 
 /// An amount of ISK with a unit, such as `431.50k` or `2.30b`.
@@ -20,35 +20,6 @@ impl Display for Isk {
         }
         write!(f, "{value:.2}")
     }
-}
-
-impl Render for Isk {
-    fn render_to(&self, buf: &mut Buffer) {
-        // The rest only writes what's positive and finite.
-        if self.0.is_sign_negative() || !self.0.is_finite() {
-            return buf.push_display(self);
-        }
-        let (mut value, mut unit) = (self.0, "");
-        for (size, name) in [(1e12, "t"), (1e9, "b"), (1e6, "m"), (1e3, "k")] {
-            if value >= size {
-                (value, unit) = (value / size, name);
-                break;
-            }
-        }
-        let hundredths = (value * 100.0).round() as u64;
-        (hundredths / 100).render_to(buf);
-        let mut decimals = *b".00";
-        two_digits(&mut decimals[1..], hundredths % 100);
-        buf.push_unescaped(str::from_utf8(&decimals).unwrap());
-        buf.push_unescaped(unit);
-    }
-}
-
-impl Text for Isk {}
-
-fn two_digits(out: &mut [u8], value: u64) {
-    out[0] = b'0' + (value / 10) as u8;
-    out[1] = b'0' + (value % 10) as u8;
 }
 
 /// A number with thousands separators, such as `1,234,567`.
@@ -133,25 +104,6 @@ impl Display for Timestamp {
         write!(f, "{year}-{month:02}-{day:02} {hour:02}:{minute:02}")
     }
 }
-
-impl Render for Timestamp {
-    fn render_to(&self, buf: &mut Buffer) {
-        let (year, month, day, hour, minute, _) = civil(self.0);
-        if !(0..10_000).contains(&year) {
-            return buf.push_display(self);
-        }
-        let mut out = *b"0000-00-00 00:00";
-        two_digits(&mut out[0..], year as u64 / 100);
-        two_digits(&mut out[2..], year as u64 % 100);
-        two_digits(&mut out[5..], month as u64);
-        two_digits(&mut out[8..], day as u64);
-        two_digits(&mut out[11..], hour as u64);
-        two_digits(&mut out[14..], minute as u64);
-        buf.push_unescaped(str::from_utf8(&out).unwrap());
-    }
-}
-
-impl Text for Timestamp {}
 
 /// The time of day in UTC, down to the second.
 pub struct TimeOfDay(i64);
@@ -245,3 +197,78 @@ impl Display for Lasted {
         }
     }
 }
+
+impl Render for Isk {
+    fn render_to(&self, buf: &mut Buffer) {
+        let (mut value, mut unit) = (self.0, "");
+        for (size, name) in [(1e12, "t"), (1e9, "b"), (1e6, "m"), (1e3, "k")] {
+            if value >= size {
+                (value, unit) = (value / size, name);
+                break;
+            }
+        }
+        html_to!(buf, (Fixed(value, 2))(unit));
+    }
+}
+
+impl Render for Timestamp {
+    fn render_to(&self, buf: &mut Buffer) {
+        let (year, month, day, hour, minute, _) = civil(self.0);
+        html_to!(buf,
+            (year) "-" (Padded(month, 2)) "-" (Padded(day, 2))
+            " " (Padded(hour, 2)) ":" (Padded(minute, 2))
+        );
+    }
+}
+
+impl Render for TimeOfDay {
+    fn render_to(&self, buf: &mut Buffer) {
+        let (_, _, _, hour, minute, second) = civil(self.0);
+        html_to!(buf, (Padded(hour, 2)) ":" (Padded(minute, 2)) ":" (Padded(second, 2)));
+    }
+}
+
+impl Render for Clock {
+    fn render_to(&self, buf: &mut Buffer) {
+        let (_, _, _, hour, minute, _) = civil(self.0);
+        html_to!(buf, (Padded(hour, 2)) ":" (Padded(minute, 2)));
+    }
+}
+
+impl Render for Date {
+    fn render_to(&self, buf: &mut Buffer) {
+        let (year, month, day, ..) = civil(self.0);
+        html_to!(buf, (year) "-" (Padded(month, 2)) "-" (Padded(day, 2)));
+    }
+}
+
+impl Render for Distance {
+    fn render_to(&self, buf: &mut Buffer) {
+        let metres = self.0;
+        if metres < 1e9 {
+            html_to!(buf, (number((metres / 1000.0).round() as u64)) " km");
+        } else {
+            html_to!(buf, (Fixed(metres / 149_597_870_700.0, 1)) " AU");
+        }
+    }
+}
+
+impl Render for Lasted {
+    fn render_to(&self, buf: &mut Buffer) {
+        let seconds = self.0;
+        match seconds {
+            ..60 => html_to!(buf, (seconds) "s"),
+            60..3600 => html_to!(buf, (seconds / 60) "m " (seconds % 60) "s"),
+            3600..86_400 => html_to!(buf, (seconds / 3600) "h " (seconds / 60 % 60) "m"),
+            _ => html_to!(buf, (seconds / 86_400) "d " (seconds / 3600 % 24) "h"),
+        }
+    }
+}
+
+impl Text for Isk {}
+impl Text for Timestamp {}
+impl Text for TimeOfDay {}
+impl Text for Clock {}
+impl Text for Date {}
+impl Text for Distance {}
+impl Text for Lasted {}

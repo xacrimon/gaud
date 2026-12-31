@@ -3,7 +3,7 @@ use crate::data::{Rng, Universe};
 use crate::feed::loading::{KillEntity, Show};
 use crate::routes::Activity;
 use crate::{App, Page, Who, feed, fmt, layout};
-use gaud::{Html, html};
+use gaud::{Html, html, text};
 
 pub struct Corporation {
     id: u64,
@@ -34,7 +34,7 @@ fn show<'a>(cx: &'a App, found: &'a Corporation) -> Html<'a> {
         @if let Some(alliance_id) = found.alliance_id {
             @components::fact("Alliance") {
                 @components::entity_link(
-                    components::Link::to("/alliance/", alliance_id),
+                    text!("/alliance/" (alliance_id)),
                     &found.alliance_name.clone().unwrap_or_else(|| format!("#{alliance_id}")),
                 )
             }

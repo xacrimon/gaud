@@ -8,7 +8,7 @@ use super::{frame, listing, paging, reports};
 use crate::components::{self, LABEL};
 use crate::data::{NOW, Named, Rng, Universe};
 use crate::{App, fmt};
-use gaud::{Html, component, html};
+use gaud::{Html, component, html, text};
 use std::cmp::Reverse;
 
 /// Visits per page.
@@ -552,7 +552,7 @@ pub fn group(who: &Pilot) -> Option<&Named> {
 #[component]
 pub fn pilot(cx: &App, who: &Pilot) -> Html {
     html!(cx,
-        @components::entity_link(components::Link::to("/character/", who.character.id), &who.character.name)
+        @components::entity_link(text!("/character/" (who.character.id)), &who.character.name)
         @if let Some(ticker) = &who.corporation_ticker {
             span class="text-ink-muted" { " [" (ticker) "]" }
         }

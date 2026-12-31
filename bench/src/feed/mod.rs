@@ -6,7 +6,7 @@ use crate::components::{
     self, CHIP, CHIP_CHOICE, CHIP_CHOSEN, ICON_CARD, ICON_ROW, Icon, LABEL, TAG, TypeArt,
 };
 use crate::{App, fmt};
-use gaud::{Html, component, html};
+use gaud::{Html, component, html, text};
 use loading::{Entry, FEED_LIMIT, Feed, HOUR_DAYS, KillEntity, LIST_DAYS, Listed, MAX_PAGE, Party};
 use loading::{Recent, Show, Tag, TopKill};
 
@@ -376,7 +376,7 @@ fn ranked_name(cx: &App, listed: &Listed, kind: Ranked) -> Html {
 
     html!(cx,
         @if listed.has_page {
-            @components::entity_link(components::Link::at(&format!("/{path}/{}", listed.id)), &listed.name)
+            @components::entity_link(text!("/" (path) "/" (listed.id)), &listed.name)
         } @else {
             (listed.name)
         }
@@ -415,9 +415,8 @@ fn table(cx: &App, entries: &[Entry], grid: &str, sides: bool) -> Html {
 
 #[component]
 fn row(cx: &App, entry: &Entry, grid: &str, sides: bool) -> Html {
-    let href = components::Link::to("/kill/", entry.id);
-
     html!(cx,
+        @let href = text!("/kill/" (entry.id));
         div.(grid)."h-12 border-b border-line-soft".bg-loss-surface[entry.loss] {
             @if sides {
                 @if entry.loss {

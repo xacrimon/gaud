@@ -3,7 +3,7 @@ use crate::data::{Rng, Universe};
 use crate::feed::loading::{KillEntity, Show};
 use crate::routes::Activity;
 use crate::{App, Page, Who, data, feed, layout};
-use gaud::{Html, html};
+use gaud::{Html, html, text};
 
 pub struct System {
     system: data::System,
@@ -19,7 +19,7 @@ fn show<'a>(cx: &'a App, found: &'a System) -> Html<'a> {
         }
         @if let Some(region) = &system.region {
             @components::fact("Region") {
-                @components::entity_link(components::Link::to("/region/", region.id), &region.name)
+                @components::entity_link(text!("/region/" (region.id)), &region.name)
             }
         }
     );
