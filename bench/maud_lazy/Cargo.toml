@@ -1,0 +1,9 @@
+[package]
+name = "maud_lazy_bench"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+gaud_bench_shared = { path = "../shared" }
+maud = "0.28.0"
