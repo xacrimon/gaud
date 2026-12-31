@@ -1,4 +1,4 @@
-use crate::components::{self, Icon};
+use crate::components::{self, Icon, Sides};
 use crate::data::{Rng, Universe};
 use crate::feed::loading::{KillEntity, Show};
 use crate::routes::Activity;
@@ -19,34 +19,35 @@ pub struct Alliance {
 fn show<'a>(cx: &'a App, found: &'a Alliance) -> Html<'a> {
     let activity = &found.activity;
     let id = found.id;
-    let lines = html!(cx,
-        div class="flex items-center gap-2" {
-            span class="font-mono text-ink-muted" { "[" (found.ticker) "]" }
-            @if found.closed { @components::closed_tag() }
-        }
-    );
-    let details = html!(cx,
-        @components::fact("Founded") { (fmt::date(found.date_founded)) }
-        @if let Some(executor_id) = found.executor_corporation_id {
-            @components::fact("Executor corporation") {
-                @components::entity_link(
-                    text!("/corporation/" (executor_id)),
-                    &found.executor_name.clone().unwrap_or_else(|| format!("#{executor_id}")),
-                )
-            }
-        }
-    );
-
     html!(cx,
         @layout::document(&found.name, false) {
             @components::hero(
                 Some(Icon::alliance(id)),
-                &format!("alliance {id}"),
+                text!("alliance " (id)),
                 &found.name,
-                Some(&lines),
-                Some(&details),
+                &activity.stats,
+                Sides::Both,
             ) {
-                @components::entity_stats(&activity.stats, true)
+                div class="flex items-center gap-2" {
+                    span class="font-mono text-ink-muted" { "[" (found.ticker) "]" }
+                    @if found.closed { @components::gone_tag("closed") }
+                }
+                @components::facts {
+                    @components::fact("Founded") { (fmt::date(found.date_founded)) }
+                    @if let Some(executor_id) = found.executor_corporation_id {
+                        @components::fact("Executor corporation") {
+                            @components::entity_link(
+                                text!("/corporation/" (executor_id)),
+                                text!(
+                                    @match &found.executor_name {
+                                        Some(name) => (name),
+                                        None => { "#" (executor_id) }
+                                    }
+                                ),
+                            )
+                        }
+                    }
+                }
             }
             @feed::render(KillEntity::Alliance, id, activity.show, &activity.feed, &activity.around)
         }

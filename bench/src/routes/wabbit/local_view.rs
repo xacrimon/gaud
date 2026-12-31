@@ -61,7 +61,7 @@ fn render(cx: &App, shown: &Local) -> Html {
     );
 
     html!(cx,
-        @components::section_head("local", Some(&note), None)
+        @components::section_head("local") { @components::note { (note) } }
         (visits)
     )
 }
@@ -359,7 +359,7 @@ pub fn add(universe: &Universe, pages: &mut Vec<Page>) {
 
     let mut asked = filtered();
     asked.scrolled.period.until = fmt::local_input(NOW - 3600);
-    asked.scrolled.before = visit_view::cursor(NOW - 93_000, 498_112);
+    asked.scrolled.before = crate::data::written(fmt::cursor(NOW - 93_000, 498_112));
     pages.push(Page::new(
         "wabbit_local_system_filtered_page_2",
         route,

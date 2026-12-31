@@ -1,9 +1,9 @@
-use crate::components::{self, EntityStats, Icon};
+use crate::components::{self, Icon, Sides};
 use crate::data::{Named, Rng, Universe};
 use crate::feed::loading::{Feed, KillEntity, Show};
 use crate::routes::Activity;
 use crate::{App, Page, Who, feed, fmt, layout};
-use gaud::{Html, component, html};
+use gaud::{Fixed, Html, component, html, text};
 
 pub struct Character {
     id: u64,
@@ -23,51 +23,55 @@ fn show<'a>(cx: &'a App, found: &'a Character) -> Html<'a> {
 
     html!(cx,
         @layout::document(&found.name, false) {
-            @character_hero(found, &activity.stats)
+            @hero(found)
             @feed::render(KillEntity::Character, found.id, activity.show, &activity.feed, &activity.around)
         }
     )
 }
 
 #[component]
-fn character_hero(cx: &App, character: &Character, numbers: &EntityStats) -> Html {
+fn hero(cx: &App, character: &Character) -> Html {
     let id = character.id;
-    let security_status = match character.security_status {
-        Some(status) => format!("{status:.2}"),
-        None => "Unknown".to_owned(),
-    };
-    let lines = html!(cx,
-        @if character.deleted {
-            div class="flex" { @components::deleted_tag() }
-        }
-        @components::logo_link(
-            Icon::corporation(character.corporation.id),
-            &format!("/corporation/{}", character.corporation.id),
-            &character.corporation.name,
-        )
-        @if let Some(alliance_id) = character.alliance_id {
-            @components::logo_link(
-                Icon::alliance(alliance_id),
-                &format!("/alliance/{alliance_id}"),
-                // The alliance may not have been fetched yet.
-                &character.alliance_name.clone().unwrap_or_else(|| format!("#{alliance_id}")),
-            )
-        }
-    );
-    let facts = html!(cx,
-        @components::fact("Security") { span class="font-mono" { (security_status) } }
-        @components::fact("Born") { span class="font-mono" { (fmt::date(character.birthday)) } }
-    );
-
     html!(cx,
         @components::hero(
             Some(Icon::character(id)),
-            &format!("character {id}"),
+            text!("character " (id)),
             &character.name,
-            Some(&lines),
-            Some(&facts),
+            &character.activity.stats,
+            Sides::Both,
         ) {
-            @components::entity_stats(numbers, true)
+            @if character.deleted {
+                div class="flex" { @components::gone_tag("deleted") }
+            }
+            @components::logo_link(
+                Icon::corporation(character.corporation.id),
+                text!("/corporation/" (character.corporation.id)),
+                &character.corporation.name,
+            )
+            @if let Some(alliance_id) = character.alliance_id {
+                @components::logo_link(
+                    Icon::alliance(alliance_id),
+                    text!("/alliance/" (alliance_id)),
+                    // The alliance may not have been fetched yet.
+                    text!(
+                        @match &character.alliance_name {
+                            Some(name) => (name),
+                            None => { "#" (alliance_id) }
+                        }
+                    ),
+                )
+            }
+            @components::facts {
+                @components::fact("Security") {
+                    span class="font-mono" {
+                        @match character.security_status {
+                            Some(status) => (Fixed(status, 2)),
+                            None => "Unknown",
+                        }
+                    }
+                }
+                @components::fact("Born") { span class="font-mono" { (fmt::date(character.birthday)) } }
+            }
         }
     )
 }

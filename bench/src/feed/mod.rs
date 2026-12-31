@@ -6,7 +6,7 @@ use crate::components::{
     self, CHIP, CHIP_CHOICE, CHIP_CHOSEN, ICON_CARD, ICON_ROW, Icon, LABEL, TAG, TypeArt,
 };
 use crate::{App, fmt};
-use gaud::{Html, component, html, text};
+use gaud::{Fixed, Html, component, html, text};
 use loading::{Entry, FEED_LIMIT, Feed, HOUR_DAYS, KillEntity, LIST_DAYS, Listed, MAX_PAGE, Party};
 use loading::{Recent, Show, Tag, TopKill};
 
@@ -96,21 +96,23 @@ pub fn entity_section(cx: &App, entity: KillEntity, id: u64, show: Show, feed: &
     html!(cx,
         @let links = &links;
         @section(feed, pager.as_ref()) {
-            @let above = pager.as_ref();
-            @components::section_head(entity.heading(), Some(&note(feed)), Some(&html!(cx,
-                @if sided {
-                    div class="flex gap-1" {
-                        @for choice in Show::EVERY {
-                            a.<CHIP>.<CHIP_CHOSEN>[choice == show].<CHIP_CHOICE>[choice != show]
-                                href=(links.page(1, choice))
-                                hx-get=(links.part(1, choice))
-                                hx-push-url=(links.page(1, choice))
-                                aria-current=[(choice == show).then_some("true")] { (choice.value()) }
+            @components::section_head(entity.heading()) {
+                @components::note { (note(feed)) }
+                @components::actions {
+                    @if sided {
+                        div class="flex gap-1" {
+                            @for choice in Show::EVERY {
+                                a.<CHIP>.<CHIP_CHOSEN>[choice == show].<CHIP_CHOICE>[choice != show]
+                                    href=(links.page(1, choice))
+                                    hx-get=(links.part(1, choice))
+                                    hx-push-url=(links.page(1, choice))
+                                    aria-current=[(choice == show).then_some("true")] { (choice.value()) }
+                            }
                         }
                     }
+                    (pager)
                 }
-                (above)
-            )))
+            }
             @if feed.entries.is_empty() {
                 @components::empty(empty)
             } @else {
@@ -133,7 +135,10 @@ pub fn latest_section(cx: &App, feed: &Feed) -> Html {
 
     html!(cx,
         @section(feed, pager.as_ref()) {
-            @components::section_head("Latest kills", Some(&note(feed)), pager.as_ref())
+            @components::section_head("Latest kills") {
+                @components::note { (note(feed)) }
+                @components::actions(pager.as_ref())
+            }
             @if feed.entries.is_empty() {
                 @components::empty("No killmails yet.")
             } @else {
@@ -265,7 +270,9 @@ fn most_valuable(cx: &App, kills: &[TopKill]) -> Html {
 
     html!(cx,
         section class="border-b border-line" {
-            @components::section_head("Most valuable", Some(&format!("kills, {LIST_DAYS} days")), None)
+            @components::section_head("Most valuable") {
+                @components::note { "kills, " (LIST_DAYS) " days" }
+            }
             div class="grid grid-cols-2 sm:grid-cols-3 mid:grid-cols-6" {
                 @for kill in kills {
                     a class="group flex min-w-0 items-center gap-2.5 border-b border-r \
@@ -311,11 +318,11 @@ fn rail(cx: &App, first: Option<&Html>, around: &Recent) -> Html {
             @ranked("Top corporations", &lists.corporations, Ranked::Corporation)
             @ranked("Top pilots", &lists.characters, Ranked::Character)
             @if most_hour > 0 {
-                @components::panel("Activity by hour", Some(&format!("UTC, {HOUR_DAYS} days"))) {
+                @components::panel("Activity by hour", Some(text!("UTC, " (HOUR_DAYS) " days"))) {
                     div class="flex h-[72px] items-end gap-0.5 border-b border-line-soft px-4 py-2.5" {
                         @for kills in around.hours {
                             div class="flex-1 bg-ink-muted"
-                                style={ "height:" (format_args!("{:.1}", kills as f64 / most_hour as f64 * 100.0)) "%" } {}
+                                style={ "height:" (Fixed(kills as f64 / most_hour as f64 * 100.0, 1)) "%" } {}
                         }
                     }
                 }
@@ -332,7 +339,7 @@ fn ranked(cx: &App, heading: &str, rows: &[Listed], kind: Ranked) -> Html {
     };
 
     html!(cx,
-        @components::panel(heading, Some(&format!("kills, {LIST_DAYS} days"))) {
+        @components::panel(heading, Some(text!("kills, " (LIST_DAYS) " days"))) {
             @for listed in rows {
                 div class="flex items-center gap-2.5 border-b border-line-soft px-4 py-1.5" {
                     @ranked_picture(listed, kind)
@@ -387,7 +394,7 @@ fn ranked_name(cx: &App, listed: &Listed, kind: Ranked) -> Html {
 fn bar(cx: &App, share: f64) -> Html {
     html!(cx,
         div class="h-1 bg-line-soft" {
-            div class="h-1 bg-ink-muted" style={ "width:" (format_args!("{:.1}", share * 100.0)) "%" } {}
+            div class="h-1 bg-ink-muted" style={ "width:" (Fixed(share * 100.0, 1)) "%" } {}
         }
     )
 }
@@ -438,8 +445,8 @@ fn row(cx: &App, entry: &Entry, grid: &str, sides: bool) -> Html {
                 }
                 span class="truncate text-xs" { @components::system(&entry.system) }
             }
-            @party(&entry.victim, "Unknown pilot", Some("Independent"), false) {}
-            @party(&entry.final_blow, "Unknown attacker", None, true) { @involved(entry) }
+            @party(&entry.victim, "Unknown pilot", Some("Independent"), None)
+            @party(&entry.final_blow, "Unknown attacker", None) { @involved(entry) }
         }
     )
 }
@@ -472,8 +479,7 @@ fn party(
     party: &Party,
     unknown: &str,
     independent: Option<&str>,
-    noted: bool,
-    note: &Html,
+    note: Option<&Html>,
 ) -> Html {
     html!(cx,
         @if let Some(corporation) = &party.corporation {
@@ -488,7 +494,7 @@ fn party(
                 div class="truncate" {
                     @components::party_name(party.character.as_ref(), party.ship.as_ref(), unknown, None)
                 }
-                @if noted { (note) }
+                (note)
             }
             @if let Some(corporation) = &party.corporation {
                 a class="truncate text-xs text-ink-muted hover:text-accent"

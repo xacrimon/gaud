@@ -91,11 +91,10 @@ fn result_list<'a>(cx: &'a App, search: &'a Search) -> Html<'a> {
                         @picture(item)
                         span class="min-w-0 grow truncate font-medium text-ink-strong" { (item.name) }
                         @if item.closed {
-                            @if item.kind == Kind::Character {
-                                @components::deleted_tag()
-                            } @else {
-                                @components::closed_tag()
-                            }
+                            @components::gone_tag(match item.kind {
+                                Kind::Character => "deleted",
+                                _ => "closed",
+                            })
                         }
                         span class="font-mono text-[11px] text-ink-muted" { (item.kind.text()) }
                     }

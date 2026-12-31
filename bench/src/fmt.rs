@@ -1,25 +1,13 @@
 //! How numbers and times are written on the pages.
 
 use gaud::{Buffer, Fixed, Padded, Render, Text, html_to};
-use std::fmt::{self, Display, Formatter};
+use std::fmt;
 
 /// An amount of ISK with a unit, such as `431.50k` or `2.30b`.
 pub struct Isk(f64);
 
 pub fn isk(value: f64) -> Isk {
     Isk(value)
-}
-
-impl Display for Isk {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let value = self.0;
-        for (size, unit) in [(1e12, "t"), (1e9, "b"), (1e6, "m"), (1e3, "k")] {
-            if value >= size {
-                return write!(f, "{:.2}{unit}", value / size);
-            }
-        }
-        write!(f, "{value:.2}")
-    }
 }
 
 /// A number with thousands separators, such as `1,234,567`.
@@ -50,14 +38,6 @@ impl Number {
     }
 }
 
-impl Display for Number {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let mut out = [0; 26];
-        let at = self.digits(&mut out);
-        f.write_str(str::from_utf8(&out[at..]).unwrap())
-    }
-}
-
 impl Render for Number {
     fn render_to(&self, buf: &mut Buffer) {
         let mut out = [0; 26];
@@ -65,8 +45,6 @@ impl Render for Number {
         buf.push_unescaped(str::from_utf8(&out[at..]).unwrap());
     }
 }
-
-impl Text for Number {}
 
 /// The year, month, day, hour, minute and second of a time in UTC.
 fn civil(unix: i64) -> (i64, i64, i64, i64, i64, i64) {
@@ -98,25 +76,11 @@ pub fn timestamp(unix: i64) -> Timestamp {
     Timestamp(unix)
 }
 
-impl Display for Timestamp {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let (year, month, day, hour, minute, _) = civil(self.0);
-        write!(f, "{year}-{month:02}-{day:02} {hour:02}:{minute:02}")
-    }
-}
-
 /// The time of day in UTC, down to the second.
 pub struct TimeOfDay(i64);
 
 pub fn time_of_day(unix: i64) -> TimeOfDay {
     TimeOfDay(unix)
-}
-
-impl Display for TimeOfDay {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let (_, _, _, hour, minute, second) = civil(self.0);
-        write!(f, "{hour:02}:{minute:02}:{second:02}")
-    }
 }
 
 /// The time of day in UTC, down to the minute.
@@ -126,25 +90,11 @@ pub fn clock(unix: i64) -> Clock {
     Clock(unix)
 }
 
-impl Display for Clock {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let (_, _, _, hour, minute, _) = civil(self.0);
-        write!(f, "{hour:02}:{minute:02}")
-    }
-}
-
 /// The date in UTC.
 pub struct Date(i64);
 
 pub fn date(unix: i64) -> Date {
     Date(unix)
-}
-
-impl Display for Date {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let (year, month, day, ..) = civil(self.0);
-        write!(f, "{year}-{month:02}-{day:02}")
-    }
 }
 
 /// Formats a time as the value of a `datetime-local` input.
@@ -169,33 +119,11 @@ pub fn distance(metres: f64) -> Distance {
     Distance(metres)
 }
 
-impl Display for Distance {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let metres = self.0;
-        if metres < 1e9 {
-            return write!(f, "{} km", number((metres / 1000.0).round() as u64));
-        }
-        write!(f, "{:.1} AU", metres / 149_597_870_700.0)
-    }
-}
-
 /// A duration the way the wabbit pages write it, such as `3m 20s` or `2h 5m`.
 pub struct Lasted(i64);
 
 pub fn lasted(seconds: i64) -> Lasted {
     Lasted(seconds)
-}
-
-impl Display for Lasted {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let seconds = self.0;
-        match seconds {
-            ..60 => write!(f, "{seconds}s"),
-            60..3600 => write!(f, "{}m {}s", seconds / 60, seconds % 60),
-            3600..86_400 => write!(f, "{}h {}m", seconds / 3600, seconds / 60 % 60),
-            _ => write!(f, "{}d {}h", seconds / 86_400, seconds / 3600 % 24),
-        }
-    }
 }
 
 impl Render for Isk {
@@ -265,10 +193,59 @@ impl Render for Lasted {
     }
 }
 
-impl Text for Isk {}
-impl Text for Timestamp {}
-impl Text for TimeOfDay {}
-impl Text for Clock {}
-impl Text for Date {}
-impl Text for Distance {}
-impl Text for Lasted {}
+/// Marks a type as text, and lets `format!` take it as well. None of them
+/// write anything that's escaped, so what's rendered is the text itself.
+macro_rules! text {
+    ($($name:ident),*) => {$(
+        impl Text for $name {}
+
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                let mut buf = Buffer::new();
+                self.render_to(&mut buf);
+                f.write_str(buf.as_str())
+            }
+        }
+    )*};
+}
+
+text!(Isk, Number, Timestamp, TimeOfDay, Clock, Date, Distance, Lasted);
+
+/// A duration in whole minutes with at most two units: `5m`, `2h 5m`, `3d 4h`.
+pub fn duration(seconds: i64) -> impl Text {
+    let (days, hours, minutes) = (seconds / 86_400, seconds / 3600 % 24, seconds / 60 % 60);
+    gaud::text!(move
+        @match (days, hours, minutes) {
+            (0, 0, _) => { (minutes) "m" }
+            (0, _, 0) => { (hours) "h" }
+            (0, _, _) => { (hours) "h " (minutes) "m" }
+            (_, 0, _) => { (days) "d" }
+            _ => { (days) "d " (hours) "h" }
+        }
+    )
+}
+
+/// How long someone or something was there, such as `3m` or `within a minute`.
+///
+/// If the time isn't `known`, it was there for at least that long.
+pub fn stay(seconds: i64, known: bool) -> impl Text {
+    gaud::text!(move
+        @match (seconds < 60, known) {
+            (true, true) => "within a minute",
+            (true, false) => "at least a moment",
+            (false, true) => (duration(seconds)),
+            (false, false) => { "at least " (duration(seconds)) }
+        }
+    )
+}
+
+/// A number with its noun, such as `1 jump` or `3 jumps`.
+pub fn counted(number: impl Into<u64>, what: &str) -> impl Text + '_ {
+    let number = number.into();
+    gaud::text!(move (number) " " (what) @if number != 1 { "s" })
+}
+
+/// The key of an entry, for use as `before` in the link to the next page.
+pub fn cursor(at: i64, id: u64) -> impl Text {
+    gaud::text!(move (date(at)) "T" (time_of_day(at)) "+00:00~" (id))
+}

@@ -5,7 +5,7 @@ use super::{addresses, frame, listing};
 use crate::components::{self, FIELD, LABEL, SUBMIT};
 use crate::data::{NOW, Rng, Universe};
 use crate::{App, Page, Who, fmt};
-use gaud::{Html, component, html};
+use gaud::{Html, component, html, text};
 
 const MAX_STRUCTURE: u32 = 500;
 
@@ -79,12 +79,10 @@ pub struct Grids {
 fn show<'a>(cx: &'a App, shown: &'a Grids) -> Html<'a> {
     html!(cx,
         @frame::page(&shown.frame) {
-            @components::section_head(
-                "grids",
-                Some(&"who comes and goes at a structure, seen by a character docked in it"),
-                None,
-            )
-            @frame::live(&format!("/_{}/live", addresses::GRIDS)) { @listed(shown) }
+            @components::section_head("grids") {
+                @components::note { "who comes and goes at a structure, seen by a character docked in it" }
+            }
+            @frame::live(text!("/_" <addresses::GRIDS> "/live")) { @listed(shown) }
         }
     )
 }
@@ -112,11 +110,9 @@ fn listed(cx: &App, shown: &Grids) -> Html {
         div id=<ID> {
             @listing::problem(shown.problem.as_deref())
             @watched(shown)
-            @components::section_head(
-                "characters",
-                Some(&"when docked in a structure, they can watch its grid or fly to another"),
-                None,
-            )
+            @components::section_head("characters") {
+                @components::note { "when docked in a structure, they can watch its grid or fly to another" }
+            }
             @if !shown.idle.is_empty() {
                 @travel(&shown.idle)
             }
@@ -165,14 +161,13 @@ fn before(cx: &App, shown: &Grids) -> Html {
     html!(cx,
         div id=<BEFORE> {
             @if !shown.ended.is_empty() {
-                @components::section_head("watched before", None, None)
+                @components::section_head("watched before") {}
                 @listing::table_of(&["structure", "until"]) {
                     @for watch in &shown.ended {
-                        @listing::row(
-                            &link(cx, watch),
-                            &[&html!(cx, @if let Some(at) = watch.ended_at { (fmt::timestamp(at)) })],
-                            None,
-                        )
+                        @listing::row {
+                            @listing::name { @link(watch) }
+                            @listing::cell { @if let Some(at) = watch.ended_at { (fmt::timestamp(at)) } }
+                        }
                     }
                 }
             }
@@ -193,23 +188,27 @@ pub fn link(cx: &App, watch: &Watch) -> Html {
 fn ongoing(cx: &App, one: &Ongoing) -> Html {
     let watch = &one.watch;
     html!(cx,
-        @let live = html!(cx,
-            @match one.live {
-                Some(count) => (count),
-                None => { @why_not(one) }
+        @listing::row {
+            @listing::name { @link(watch) }
+            @listing::cell { (watch.character_name) }
+            @listing::cell {
+                @match one.live {
+                    Some(count) => (count),
+                    None => @why_not(one),
+                }
             }
-        );
-        @listing::row(&link(cx, watch), &[&watch.character_name, &live], Some(&html!(cx,
-            @listing::action(
-                "stop",
-                &format!("{}/stop", addresses::grid(watch.structure_id)),
-                &format!("#{ID}"),
-                Some(&format!(
-                    "Stop watching {}? If {} is on the way there, it will still finish the trip and dock.",
-                    watch.name, watch.character_name,
-                )),
-            )
-        )))
+            @listing::last {
+                @listing::action(
+                    "stop",
+                    text!((addresses::grid(watch.structure_id)) "/stop"),
+                    ID,
+                    Some(text!(
+                        "Stop watching " (watch.name) "? If " (watch.character_name)
+                        " is on the way there, it will still finish the trip and dock."
+                    )),
+                )
+            }
+        }
     )
 }
 
@@ -249,8 +248,8 @@ fn place(character: &Character) -> String {
 fn travel(cx: &App, idle: &[Character]) -> Html {
     html!(cx,
         @listing::posting(
-            &format!("{}/travel", addresses::GRIDS),
-            &format!("#{ID}"),
+            text!(<addresses::GRIDS> "/travel"),
+            ID,
             Some(listing::ADDING),
             &[422],
             false,
@@ -295,18 +294,22 @@ fn character(cx: &App, character: &Character) -> Html {
 
     // The cell of the action is there even if it is empty.
     html!(cx,
-        @listing::row(&character.name, &[&place], Some(&html!(cx,
-            @if docked {
-                @watch(character)
+        @listing::row {
+            @listing::name { (character.name) }
+            @listing::cell { (place) }
+            @listing::last {
+                @if docked {
+                    @watch(character)
+                }
             }
-        )))
+        }
     )
 }
 
 #[component]
 fn watch(cx: &App, character: &Character) -> Html {
     html!(cx,
-        @listing::posting(addresses::GRIDS, &format!("#{ID}"), None, &[422], false) {
+        @listing::posting(&addresses::GRIDS, ID, None, &[422], false) {
             input type="hidden" name="character_id" value=(character.id);
             button class="font-mono text-xs text-ink-muted hover:text-accent" type="submit" { "watch" }
         }

@@ -122,14 +122,12 @@ fn render(cx: &App, shown: &Grid) -> Html {
     );
 
     html!(cx,
-        @components::section_head(
-            &watch.name,
-            Some(&html!(cx,
+        @components::section_head(&watch.name) {
+            @components::note {
                 @frame::system(system, None, None)
                 @frame::elsewhere(system.id, &[("local", addresses::local(system.id))])
-            )),
-            None,
-        )
+            }
+        }
         (visits)
     )
 }
@@ -222,7 +220,7 @@ pub struct Failed {
 fn report_failed<'a>(cx: &'a App, failed: &'a Failed) -> Html<'a> {
     html!(cx,
         @frame::page(&failed.frame) {
-            @components::section_head(failed.site, None, None)
+            @components::section_head(failed.site) {}
             @components::empty(&failed.why)
         }
     )
@@ -319,7 +317,7 @@ pub fn add(universe: &Universe, pages: &mut Vec<Page>) {
 
     let mut asked = filtered();
     asked.scrolled.period.since = fmt::local_input(NOW - 5 * 86_400);
-    asked.scrolled.before = visit_view::cursor(NOW - 93_000, 512_345);
+    asked.scrolled.before = crate::data::written(fmt::cursor(NOW - 93_000, 512_345));
     pages.push(Page::new(
         "wabbit_grid_filtered_page_2",
         route,

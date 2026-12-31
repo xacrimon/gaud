@@ -5,7 +5,7 @@ use super::{addresses, desktop, listing};
 use crate::components::{self, FIELD, LABEL, SUBMIT};
 use crate::data::{NOW, Rng, Role, Universe};
 use crate::{App, Page, Who, fmt};
-use gaud::{Html, component, html};
+use gaud::{Html, component, html, text};
 
 /// The maximum length of the names of rulesets, rules and webhooks.
 pub const MAX_NAME: u32 = 64;
@@ -60,11 +60,6 @@ pub fn may_change(cx: &App, owner_id: Option<u64>) -> bool {
     })
 }
 
-/// Formats a number with its noun, such as `1 jump` or `3 jumps`.
-pub fn counted(number: u64, what: &str) -> String {
-    format!("{number} {what}{}", if number == 1 { "" } else { "s" })
-}
-
 fn show<'a>(cx: &'a App, data: &'a Rulesets) -> Html<'a> {
     html!(cx, @frame::page(&data.frame) { @render(&data.found, &data.own) })
 }
@@ -76,14 +71,13 @@ fn webhook_refused<'a>(cx: &'a App, data: &'a Rulesets) -> Html<'a> {
 #[component]
 fn render(cx: &App, found: &[Ruleset], own: &[Webhook]) -> Html {
     html!(cx,
-        @components::section_head(
-            "rulesets",
-            Some(&"rules that decide what you get alerts for"),
-            Some(&desktop::test_button(cx)),
-        )
+        @components::section_head("rulesets") {
+            @components::note { "rules that decide what you get alerts for" }
+            @components::actions { @desktop::test_button() }
+        }
         @listing::add_form(&listing::AddForm {
             post: addresses::RULESETS,
-            target: "#wabbit-rulesets",
+            target: "wabbit-rulesets",
             name: "name",
             title: "new ruleset",
             placeholder: "home defence",
@@ -93,7 +87,9 @@ fn render(cx: &App, found: &[Ruleset], own: &[Webhook]) -> Html {
             problems: &[],
         })
         @listed(found)
-        @components::section_head("your webhooks", Some(&"Discord channels a ruleset can post to"), None)
+        @components::section_head("your webhooks") {
+            @components::note { "Discord channels a ruleset can post to" }
+        }
         @webhook_form()
         @webhooks_listed(own, None)
     )
@@ -123,40 +119,42 @@ fn listed(cx: &App, found: &[Ruleset]) -> Html {
 
 #[component]
 fn row(cx: &App, one: &Ruleset) -> Html {
-    let users = counted(one.subscribers.len() as u64, "user");
-    let hooks = counted(one.webhooks, "webhook");
     let subscribed = one.subscription(viewer_id(cx)).is_some();
-    let sent_to = html!(cx, (users) ", " (hooks));
 
     html!(cx,
-        @listing::row(
-            &html!(cx,
+        @listing::row {
+            @listing::name {
                 a class="hover:text-accent" href=(addresses::ruleset(one.id)) { (one.name) }
                 @if subscribed {
                     span class="ml-2 text-accent" { "subscribed" }
                 }
                 span class="block text-ink-muted" { "by " (one.owner.as_deref().unwrap_or("nobody")) }
-            ),
-            &[&fmt::number(one.rules), &sent_to],
-            may_change(cx, one.owner_id).then(|| html!(cx,
-                @listing::action(
-                    "delete",
-                    &format!("{}/delete", addresses::ruleset(one.id)),
-                    "#wabbit-rulesets",
-                    Some(&format!(
-                        "Delete the ruleset {}? This also deletes its rules and past alerts.",
-                        one.name,
-                    )),
-                )
-            )).as_ref(),
-        )
+            }
+            @listing::cell { (fmt::number(one.rules)) }
+            @listing::cell {
+                (fmt::counted(one.subscribers.len() as u64, "user")) ", "
+                (fmt::counted(one.webhooks, "webhook"))
+            }
+            @if may_change(cx, one.owner_id) {
+                @listing::last {
+                    @listing::action(
+                        "delete",
+                        text!((addresses::ruleset(one.id)) "/delete"),
+                        "wabbit-rulesets",
+                        Some(text!(
+                            "Delete the ruleset " (one.name) "? This also deletes its rules and past alerts."
+                        )),
+                    )
+                }
+            }
+        }
     )
 }
 
 #[component]
 fn webhook_form(cx: &App) -> Html {
     html!(cx,
-        @listing::posting(addresses::WEBHOOKS, "#wabbit-webhooks", Some(listing::ADDING), &[422, 502], true) {
+        @listing::posting(&addresses::WEBHOOKS, "wabbit-webhooks", Some(listing::ADDING), &[422, 502], true) {
             @listing::failure("Could not add that webhook.")
             label class=<LABEL> for="webhook-name" { "name and link of a webhook" }
             div class="flex max-w-3xl flex-wrap gap-1.5" {
@@ -211,18 +209,20 @@ pub fn refused<'a>(cx: &'a App, why: Option<&'a str>) -> Option<Html<'a>> {
 #[component]
 fn webhook_row(cx: &App, one: &Webhook) -> Html {
     html!(cx,
-        @listing::row(
-            &html!(cx, (one.name) (refused(cx, one.refused.as_deref()))),
-            &[&fmt::timestamp(one.added_at)],
-            Some(&html!(cx,
+        @listing::row {
+            @listing::name { (one.name) (refused(cx, one.refused.as_deref())) }
+            @listing::cell { (fmt::timestamp(one.added_at)) }
+            @listing::last {
                 @listing::action(
                     "remove",
-                    &format!("{}/{}/remove", addresses::WEBHOOKS, one.id),
-                    "#wabbit-webhooks",
-                    Some(&format!("Remove the webhook {}? Rulesets will stop posting to it.", one.name)),
+                    text!(<addresses::WEBHOOKS> "/" (one.id) "/remove"),
+                    "wabbit-webhooks",
+                    Some(text!(
+                        "Remove the webhook " (one.name) "? Rulesets will stop posting to it."
+                    )),
                 )
-            )),
-        )
+            }
+        }
     )
 }
 

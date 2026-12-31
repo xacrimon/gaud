@@ -1,6 +1,6 @@
 //! The page of a type that can be the ship on a killmail.
 
-use crate::components::{self, Icon, TypeArt};
+use crate::components::{self, Icon, TypeArt, Sides};
 use crate::data::{Named, Rng, Universe};
 use crate::feed::loading::{KillEntity, Show};
 use crate::routes::Activity;
@@ -21,24 +21,22 @@ pub struct Ship {
 fn show<'a>(cx: &'a App, found: &'a Ship) -> Html<'a> {
     let activity = &found.activity;
     let id = found.id;
-    let facts = found.group.as_ref().map(|group| {
-        html!(cx,
-            @components::fact("Group") {
-                @components::entity_link(text!("/group/" (group.id)), &group.name)
-            }
-        )
-    });
-
     html!(cx,
         @layout::document(&found.name, false) {
             @components::hero(
                 Some(Icon::art(id, found.art)),
-                &format!("{} {id}", found.kind),
+                text!((found.kind) " " (id)),
                 &found.name,
-                None,
-                facts.as_ref(),
+                &activity.stats,
+                Sides::Both,
             ) {
-                @components::entity_stats(&activity.stats, true)
+                @components::facts {
+                    @if let Some(group) = &found.group {
+                        @components::fact("Group") {
+                            @components::entity_link(text!("/group/" (group.id)), &group.name)
+                        }
+                    }
+                }
             }
             @feed::render(KillEntity::Ship, id, activity.show, &activity.feed, &activity.around)
         }

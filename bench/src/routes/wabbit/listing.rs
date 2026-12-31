@@ -3,18 +3,18 @@
 
 use crate::App;
 use crate::components::{FIELD, LABEL, SUBMIT};
-use gaud::{Html, Node, component, html};
+use gaud::{Html, LazyText, component, html};
 
 pub const CELL: &str = "px-4 py-1.5 text-left font-mono text-xs";
 
-/// Renders a form whose response replaces `target`.
+/// Renders a form whose response replaces the element with the ID `target`.
 ///
 /// `problems` are the error statuses whose response should be swapped in as well, since it
 /// contains the reason. `reset` clears the form on success.
 #[component]
 pub fn posting(
     cx: &App,
-    post: &str,
+    post: LazyText,
     target: &str,
     class: Option<&str>,
     problems: &[u16],
@@ -30,7 +30,7 @@ pub fn posting(
             hx-status:422=[problems.contains(&422).then_some("swap:outerHTML")]
             hx-status:502=[problems.contains(&502).then_some("swap:outerHTML")]
             hx-post=(post)
-            hx-target=(target)
+            hx-target={ "#" (target) }
             hx-swap="outerHTML" { (content) }
     )
 }
@@ -65,15 +65,13 @@ pub struct AddForm<'a> {
 
 #[component]
 pub fn add_form(cx: &App, form: &AddForm<'_>) -> Html {
-    let id = format!("{}-{}", form.target.trim_start_matches('#'), form.name);
-
     html!(cx,
-        @posting(form.post, form.target, Some(ADDING), form.problems, true) {
+        @posting(&form.post, form.target, Some(ADDING), form.problems, true) {
             @failure(form.on_failure)
-            label class=<LABEL> for=(id) { (form.title) }
+            label class=<LABEL> for={ (form.target) "-" (form.name) } { (form.title) }
             div class="flex max-w-md gap-1.5" {
                 input class=<FIELD>
-                    id=(id)
+                    id={ (form.target) "-" (form.name) }
                     type="text"
                     name=(form.name)
                     placeholder=(form.placeholder)
@@ -113,32 +111,40 @@ pub fn table_of(cx: &App, headings: &[&str], rows: &Html) -> Html {
     )
 }
 
-/// Renders a table row, with the action in the last cell.
+/// Renders a table row, which is made of a `name`, then `cell`s, then
+/// possibly a `last` one.
 #[component]
-pub fn row(cx: &App, name: Node, cells: &[Node], action: Option<&Html>) -> Html {
-    html!(cx,
-        tr class="border-b border-line-soft" {
-            td class={ <CELL> " wrap-anywhere text-ink-strong" } { (name) }
-            @for cell in cells {
-                td class={ <CELL> " text-ink-muted" } { (cell) }
-            }
-            @if let Some(action) = &action {
-                td class="px-4 py-1.5 text-right" { (action) }
-            }
-        }
-    )
+pub fn row(cx: &App, cells: &Html) -> Html {
+    html!(cx, tr class="border-b border-line-soft" { (cells) })
+}
+
+/// Renders the first cell of a `row`, which says what the row is about.
+#[component]
+pub fn name(cx: &App, name: &Html) -> Html {
+    html!(cx, td class={ <CELL> " wrap-anywhere text-ink-strong" } { (name) })
+}
+
+#[component]
+pub fn cell(cx: &App, content: &Html) -> Html {
+    html!(cx, td class={ <CELL> " text-ink-muted" } { (content) })
+}
+
+/// Renders the cell at the end of a `row` that its `action` is in.
+#[component]
+pub fn last(cx: &App, action: &Html) -> Html {
+    html!(cx, td class="px-4 py-1.5 text-right" { (action) })
 }
 
 /// Renders a button that posts and replaces `target` with the response.
 ///
 /// If `confirm` is given, the user is asked to confirm it first.
 #[component]
-pub fn action(cx: &App, name: &str, post: &str, target: &str, confirm: Option<&str>) -> Html {
+pub fn action(cx: &App, name: &str, post: LazyText, target: &str, confirm: Option<LazyText>) -> Html {
     html!(cx,
         button."font-mono text-xs text-ink-muted"."hover:text-accent"[confirm.is_none()]."hover:text-loss"[confirm.is_some()]
             type="button"
             hx-post=(post)
-            hx-target=(target)
+            hx-target={ "#" (target) }
             hx-swap="outerHTML"
             hx-confirm=[confirm] { (name) }
     )

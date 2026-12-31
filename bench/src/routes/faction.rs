@@ -1,9 +1,9 @@
-use crate::components::{self, Icon};
+use crate::components::{self, Icon, Sides};
 use crate::data::{Rng, Universe};
 use crate::feed::loading::{KillEntity, Show};
 use crate::routes::Activity;
 use crate::{App, Page, Who, feed, layout};
-use gaud::{Html, html};
+use gaud::{Html, html, text};
 
 pub struct Faction {
     id: u64,
@@ -18,8 +18,14 @@ fn show<'a>(cx: &'a App, found: &'a Faction) -> Html<'a> {
     html!(cx,
         @layout::document(&found.name, false) {
             // Faction logos are served from the corporation image route.
-            @components::hero(Some(Icon::corporation(id)), &format!("faction {id}"), &found.name, None, None) {
-                @components::entity_stats(&activity.stats, true)
+            @components::hero(
+                Some(Icon::corporation(id)),
+                text!("faction " (id)),
+                &found.name,
+                &activity.stats,
+                Sides::Both,
+            ) {
+                @components::facts {}
             }
             @feed::render(KillEntity::Faction, id, activity.show, &activity.feed, &activity.around)
         }

@@ -1,9 +1,9 @@
-use crate::components;
+use crate::components::{self, Sides};
 use crate::data::{Named, Rng, Universe};
 use crate::feed::loading::{KillEntity, Show};
 use crate::routes::Activity;
 use crate::{App, Page, Who, feed, layout};
-use gaud::{Html, html};
+use gaud::{Html, html, text};
 
 pub struct Region {
     region: Named,
@@ -14,14 +14,12 @@ pub struct Region {
 fn show<'a>(cx: &'a App, found: &'a Region) -> Html<'a> {
     let (region, activity) = (&found.region, &found.activity);
     let id = region.id;
-    let facts = html!(cx,
-        @components::fact("Systems") { span class="font-mono" { (found.systems) } }
-    );
-
     html!(cx,
         @layout::document(&region.name, false) {
-            @components::hero(None, &format!("region {id}"), &region.name, None, Some(&facts)) {
-                @components::entity_stats(&activity.stats, false)
+            @components::hero(None, text!("region " (id)), &region.name, &activity.stats, Sides::KillsOnly) {
+                @components::facts {
+                    @components::fact("Systems") { span class="font-mono" { (found.systems) } }
+                }
             }
             @feed::render(KillEntity::Region, id, Show::All, &activity.feed, &activity.around)
         }

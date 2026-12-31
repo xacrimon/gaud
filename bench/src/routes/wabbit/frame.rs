@@ -5,7 +5,7 @@ use super::{addresses, desktop};
 use crate::components::{self, HEADING};
 use crate::data::{Role, System};
 use crate::{App, layout};
-use gaud::{Html, component, html};
+use gaud::{Html, LazyText, component, html};
 
 const PAGES: [(&str, &str); 8] = [
     ("live map", addresses::MAP),
@@ -137,7 +137,7 @@ pub fn elsewhere(cx: &App, system_id: u64, more: &[(&str, String)]) -> Html {
 ///
 /// We use `hx-swap="none"` since each partial in the stream has its own target.
 #[component]
-pub fn live(cx: &App, link: &str, content: &Html) -> Html {
+pub fn live(cx: &App, link: LazyText, content: &Html) -> Html {
     html!(cx, div hx-sse:connect=(link) hx-swap="none" { (content) })
 }
 

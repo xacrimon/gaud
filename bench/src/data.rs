@@ -541,3 +541,10 @@ impl Default for Universe {
         Self::new()
     }
 }
+
+/// Returns what a value writes, for the generators that need it as a string.
+pub fn written(value: impl gaud::Render) -> String {
+    let mut buf = gaud::Buffer::new();
+    value.render_to(&mut buf);
+    buf.into_string()
+}

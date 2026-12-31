@@ -4,7 +4,7 @@ use super::frame::{self, Frame};
 use super::{addresses, listing};
 use crate::data::{NOW, Rng, Universe};
 use crate::{App, Page, Who, components, fmt};
-use gaud::{Html, component, html};
+use gaud::{Html, component, html, text};
 
 const MAX_NAME: u32 = 64;
 
@@ -52,10 +52,12 @@ fn registered<'a>(cx: &'a App, data: &'a Clients) -> Html<'a> {
 #[component]
 fn render(cx: &App, data: &Clients) -> Html {
     html!(cx,
-        @components::section_head("skynet clients", Some(&"each connects with its own token"), None)
+        @components::section_head("skynet clients") {
+            @components::note { "each connects with its own token" }
+        }
         @listing::add_form(&listing::AddForm {
             post: addresses::CLIENTS,
-            target: "#skynet-clients",
+            target: "skynet-clients",
             name: "name",
             title: "name",
             placeholder: "where it runs or who runs it",
@@ -83,11 +85,11 @@ fn listed(cx: &App, data: &Clients) -> Html {
                     @for client in &data.registered { @row(client) }
                 }
             }
-            @components::section_head(
-                "characters",
-                Some(&"of connected clients. characters on the same node see the same interference"),
-                None,
-            )
+            @components::section_head("characters") {
+                @components::note {
+                    "of connected clients. characters on the same node see the same interference"
+                }
+            }
             @if data.characters.is_empty() {
                 @components::empty("No clients are connected.")
             } @else {
@@ -113,18 +115,15 @@ fn character_row(cx: &App, character: &Character) -> Html {
     );
 
     html!(cx,
-        @listing::row(
-            &character.name,
-            &[
-                &character.client,
-                &html!(cx,
-                    (character.node)
-                    @if character.shared { span class="text-loss" { " shared" } }
-                ),
-                &state,
-            ],
-            None,
-        )
+        @listing::row {
+            @listing::name { (character.name) }
+            @listing::cell { (character.client) }
+            @listing::cell {
+                (character.node)
+                @if character.shared { span class="text-loss" { " shared" } }
+            }
+            @listing::cell { (state) }
+        }
     )
 }
 
@@ -144,29 +143,27 @@ fn token_once(cx: &App, name: &str, token: &str) -> Html {
 #[component]
 fn row(cx: &App, client: &Client) -> Html {
     html!(cx,
-        @listing::row(
-            &client.name,
-            &[
-                &html!(cx, (fmt::timestamp(client.registered_at)) " by " (client.registered_by)),
-                &html!(cx,
-                    @if client.connected {
-                        span class="text-kill" { "connected" }
-                    } @else if let Some(seen) = client.last_seen_at {
-                        (fmt::timestamp(seen))
-                    } @else {
-                        "never"
-                    }
-                ),
-            ],
-            Some(&html!(cx,
+        @listing::row {
+            @listing::name { (client.name) }
+            @listing::cell { (fmt::timestamp(client.registered_at)) " by " (client.registered_by) }
+            @listing::cell {
+                @if client.connected {
+                    span class="text-kill" { "connected" }
+                } @else if let Some(seen) = client.last_seen_at {
+                    (fmt::timestamp(seen))
+                } @else {
+                    "never"
+                }
+            }
+            @listing::last {
                 @listing::action(
                     "revoke",
-                    &format!("{}/{}/revoke", addresses::CLIENTS, client.id),
-                    "#skynet-clients",
-                    Some(&format!("Revoke {}? Its token will stop working.", client.name)),
+                    text!(<addresses::CLIENTS> "/" (client.id) "/revoke"),
+                    "skynet-clients",
+                    Some(text!("Revoke " (client.name) "? Its token will stop working.")),
                 )
-            )),
-        )
+            }
+        }
     )
 }
 

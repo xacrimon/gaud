@@ -5,7 +5,7 @@ use super::filters::{self, Kind, MAX_TYPED, Mistakes, Source, Typed};
 use super::paging::{self, Scrolled};
 use crate::App;
 use crate::components::{FIELD, LABEL};
-use gaud::{Html, component, html};
+use gaud::{Html, LazyText, component, html};
 
 /// The query of a history page, which has a filter, a period and a page.
 #[derive(Clone, Default, Debug)]
@@ -72,12 +72,12 @@ pub fn render(
     html!(cx,
         @kinds(typed, sources)
         @if on_map {
-            @row() {
+            @row {
                 @field(id, mistakes, "at_least", "at least", &typed.at_least, "3, medium")
             }
         }
         @if with_ships || with_people {
-            @row() {
+            @row {
                 @if with_ships {
                     @field(id, mistakes, "ships", "ships", &typed.ships, "capital, black ops, Rhea")
                 }
@@ -87,13 +87,13 @@ pub fn render(
             }
         }
         @if sources.contains(&Source::Sites) {
-            @row() {
+            @row {
                 @field(id, mistakes, "sites", "sites named", &typed.sites,
                     "World Ark Assault Flashpoint, Stellar Observation Post")
             }
         }
         @if places {
-            @row() {
+            @row {
                 @field(id, mistakes, "places", "in", &typed.places, "Delve, 4-HWWF, 1DQ1-A 7 ly, Jita 5 jumps")
                 @field(id, mistakes, "exclude", "but not in systems", &typed.exclude, "J5A-IX")
             }
@@ -166,7 +166,7 @@ pub fn row(cx: &App, fields: &Html) -> Html {
 #[component]
 pub fn labelled(
     cx: &App,
-    id: &str,
+    id: LazyText,
     title: &str,
     mistake: Option<&str>,
     grows: bool,

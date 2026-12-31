@@ -5,7 +5,7 @@ use super::{addresses, frame, listing};
 use crate::components;
 use crate::data::{NOW, Rng, System, Universe};
 use crate::{App, Page, Who, fmt};
-use gaud::{Html, component, html};
+use gaud::{Html, component, html, text};
 
 /// The maximum number of previously watched systems to list.
 const MOST_BEFORE: usize = 100;
@@ -45,8 +45,10 @@ pub struct Local {
 fn show<'a>(cx: &'a App, shown: &'a Local) -> Html<'a> {
     html!(cx,
         @frame::page(&shown.frame) {
-            @components::section_head("local", Some(&"who is in the same systems as our characters"), None)
-            @frame::live(&format!("/_{}/live", addresses::LOCAL)) { @listed(shown) }
+            @components::section_head("local") {
+                @components::note { "who is in the same systems as our characters" }
+            }
+            @frame::live(text!("/_" <addresses::LOCAL> "/live")) { @listed(shown) }
         }
     )
 }
@@ -70,25 +72,25 @@ fn listed(cx: &App, shown: &Local) -> Html {
                 }
             }
             @if !shown.silent.is_empty() {
-                @components::section_head("characters that can't see local", None, None)
+                @components::section_head("characters that can't see local") {}
                 @listing::table_of(&["name", "system", "why"]) {
                     @for one in &shown.silent {
-                        @listing::row(
-                            &one.name,
-                            &[
-                                &one.system.as_deref().unwrap_or("not known yet"),
-                                &one.why,
-                            ],
-                            None,
-                        )
+                        @listing::row {
+                            @listing::name { (one.name) }
+                            @listing::cell { (one.system.as_deref().unwrap_or("not known yet")) }
+                            @listing::cell { (one.why) }
+                        }
                     }
                 }
             }
             @if !shown.before.is_empty() {
-                @components::section_head("watched before", None, None)
+                @components::section_head("watched before") {}
                 @listing::table_of(&["system", "until"]) {
                     @for (system, at) in &shown.before {
-                        @listing::row(&link(cx, system), &[&fmt::timestamp(*at)], None)
+                        @listing::row {
+                            @listing::name { @link(system) }
+                            @listing::cell { (fmt::timestamp(*at)) }
+                        }
                     }
                 }
             }
@@ -99,18 +101,24 @@ fn listed(cx: &App, shown: &Local) -> Html {
 #[component]
 fn followed(cx: &App, one: &Followed) -> Html {
     html!(cx,
-        @let count = html!(cx,
-            @match &one.live {
-                None => "hidden by EVE",
-                Some(live) => span class="text-ink-strong" { (fmt::number(live.count)) }
+        @listing::row {
+            @listing::name { @link(&one.system) }
+            @listing::cell {
+                @match &one.live {
+                    None => "hidden by EVE",
+                    Some(live) => span class="text-ink-strong" { (fmt::number(live.count)) }
+                }
             }
-        );
-        @let since = html!(cx,
-            @if let Some(live) = &one.live {
-                (fmt::timestamp(live.since))
+            @listing::cell {
+                @for (at, name) in one.by.iter().enumerate() {
+                    @if at > 0 { ", " }
+                    (name)
+                }
             }
-        );
-        @listing::row(&link(cx, &one.system), &[&count, &one.by.join(", "), &since], None)
+            @listing::cell {
+                @if let Some(live) = &one.live { (fmt::timestamp(live.since)) }
+            }
+        }
     )
 }
 

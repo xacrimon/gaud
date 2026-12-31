@@ -4,7 +4,7 @@ use super::frame::{self, Frame};
 use super::{addresses, listing};
 use crate::data::{NOW, Rng, Universe};
 use crate::{App, Page, Who, components, fmt};
-use gaud::{Html, component, html};
+use gaud::{Html, component, html, text};
 
 const MAX_PROXY: u32 = 500;
 const MAX_URL: u32 = 2000;
@@ -55,10 +55,10 @@ fn list_refused<'a>(cx: &'a App, data: &'a Proxies) -> Html<'a> {
 #[component]
 fn render(cx: &App, added: &[Added], lists: &[ProxyList]) -> Html {
     html!(cx,
-        @components::section_head("proxies", Some(&"skynet tries these first"), None)
+        @components::section_head("proxies") { @components::note { "skynet tries these first" } }
         @listing::add_form(&listing::AddForm {
             post: addresses::PROXIES,
-            target: "#skynet-proxies",
+            target: "skynet-proxies",
             name: "url",
             title: "socks5 proxy",
             placeholder: "socks5://user:password@host:1080",
@@ -68,10 +68,10 @@ fn render(cx: &App, added: &[Added], lists: &[ProxyList]) -> Html {
             problems: &[422],
         })
         @listed(added, None)
-        @components::section_head("proxy lists", Some(&"fetched every hour"), None)
+        @components::section_head("proxy lists") { @components::note { "fetched every hour" } }
         @listing::add_form(&listing::AddForm {
             post: addresses::PROXY_LISTS,
-            target: "#skynet-proxy-lists",
+            target: "skynet-proxy-lists",
             name: "url",
             title: "link to a list",
             placeholder: "https://.../socks5.txt",
@@ -104,18 +104,18 @@ fn listed(cx: &App, added: &[Added], problem: Option<&str>) -> Html {
 #[component]
 fn row(cx: &App, one: &Added) -> Html {
     html!(cx,
-        @listing::row(
-            &one.shown,
-            &[&html!(cx, (fmt::timestamp(one.added_at)) " by " (one.added_by))],
-            Some(&html!(cx,
+        @listing::row {
+            @listing::name { (one.shown) }
+            @listing::cell { (fmt::timestamp(one.added_at)) " by " (one.added_by) }
+            @listing::last {
                 @listing::action(
                     "remove",
-                    &format!("{}/{}/remove", addresses::PROXIES, one.id),
-                    "#skynet-proxies",
-                    Some(&format!("Remove the proxy {}?", one.shown)),
+                    text!(<addresses::PROXIES> "/" (one.id) "/remove"),
+                    "skynet-proxies",
+                    Some(text!("Remove the proxy " (one.shown) "?")),
                 )
-            )),
-        )
+            }
+        }
     )
 }
 
@@ -139,8 +139,8 @@ fn lists_listed(cx: &App, lists: &[ProxyList], problem: Option<&str>) -> Html {
 #[component]
 fn list_row(cx: &App, one: &ProxyList) -> Html {
     html!(cx,
-        @listing::row(
-            &html!(cx,
+        @listing::row {
+            @listing::name {
                 (one.url)
                 span class="block text-ink-muted" {
                     "added " (fmt::timestamp(one.added_at)) " by " (one.added_by)
@@ -148,26 +148,24 @@ fn list_row(cx: &App, one: &ProxyList) -> Html {
                 @if let Some(error) = &one.error {
                     span class="block text-loss" { "last try failed: " (error) }
                 }
-            ),
-            &[
-                &fmt::number(one.size),
-                &html!(cx,
-                    @if let Some(fetched_at) = one.fetched_at {
-                        (fmt::timestamp(fetched_at))
-                    } @else {
-                        "never"
-                    }
-                ),
-            ],
-            Some(&html!(cx,
+            }
+            @listing::cell { (fmt::number(one.size)) }
+            @listing::cell {
+                @if let Some(fetched_at) = one.fetched_at {
+                    (fmt::timestamp(fetched_at))
+                } @else {
+                    "never"
+                }
+            }
+            @listing::last {
                 @listing::action(
                     "remove",
-                    &format!("{}/{}/remove", addresses::PROXY_LISTS, one.id),
-                    "#skynet-proxy-lists",
-                    Some(&format!("Remove {} and all proxies from it?", one.url)),
+                    text!(<addresses::PROXY_LISTS> "/" (one.id) "/remove"),
+                    "skynet-proxy-lists",
+                    Some(text!("Remove " (one.url) " and all proxies from it?")),
                 )
-            )),
-        )
+            }
+        }
     )
 }
 

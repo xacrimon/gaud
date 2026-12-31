@@ -3,7 +3,7 @@
 use crate::App;
 use crate::data::{Faction, Named, System};
 use crate::fmt;
-use gaud::{Buffer, Html, LazyText, Node, Render, Text, component, html, html_to, text};
+use gaud::{Buffer, Fixed, Html, LazyText, Node, Render, Text, component, html, html_to, text};
 
 // Icon sizes in CSS pixels.
 pub const ICON_HERO: u32 = 96;
@@ -32,18 +32,30 @@ pub const HEADING: &str =
 // Small mono tags such as SOLO or FINAL BLOW.
 pub const TAG: &str = "font-mono text-[10px] font-semibold uppercase tracking-[.06em]";
 
-/// Renders the bar at the top of a section, with `actions` on the right.
+/// Renders the bar at the top of a section. What follows the heading is a
+/// `note`, then `actions`, or neither.
 #[component]
-pub fn section_head(cx: &App, heading: &str, note: Option<Node>, actions: Option<&Html>) -> Html {
+pub fn section_head(cx: &App, heading: &str, rest: &Html) -> Html {
     html!(cx,
         header class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2" {
             h2 class=<HEADING> { (heading) }
-            @if let Some(note) = note {
-                span class="font-mono text-xs text-ink-muted" { (note) }
-            }
-            @if let Some(actions) = &actions {
-                div class="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1" { (actions) }
-            }
+            (rest)
+        }
+    )
+}
+
+/// Renders the muted text next to the heading of a `section_head`.
+#[component]
+pub fn note(cx: &App, note: &Html) -> Html {
+    html!(cx, span class="font-mono text-xs text-ink-muted" { (note) })
+}
+
+/// Renders what's on the right of a `section_head`, if there is anything.
+#[component]
+pub fn actions(cx: &App, actions: Option<&Html>) -> Html {
+    html!(cx,
+        @if let Some(actions) = &actions {
+            div class="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1" { (actions) }
         }
     )
 }
@@ -52,7 +64,9 @@ pub fn section_head(cx: &App, heading: &str, note: Option<Node>, actions: Option
 pub fn panel(cx: &App, heading: &str, note: Option<Node>, body: &Html) -> Html {
     html!(cx,
         section {
-            @section_head(heading, note, None)
+            @section_head(heading) {
+                @if let Some(note) = note { @self::note { (note) } }
+            }
             (body)
         }
     )
@@ -75,7 +89,7 @@ pub fn detail(cx: &App, label: &str, value: &Html) -> Html {
 }
 
 #[component]
-pub fn entity_link(cx: &App, href: LazyText, name: &str) -> Html {
+pub fn entity_link(cx: &App, href: LazyText, name: LazyText) -> Html {
     html!(cx, a class="text-ink-strong hover:text-accent" href=(href) { (name) })
 }
 
@@ -209,7 +223,7 @@ pub fn icon(cx: &App, icon: Icon, px: u32) -> Html {
 
 /// Renders a link with the small logo and name of a corporation, alliance or faction.
 #[component]
-pub fn affiliation(cx: &App, logo: Icon, href: LazyText, name: &str) -> Html {
+pub fn affiliation(cx: &App, logo: Icon, href: LazyText, name: LazyText) -> Html {
     html!(cx,
         a class="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted hover:text-accent" href=(href) {
             @icon(logo, ICON_INLINE)
@@ -259,7 +273,7 @@ pub fn security(cx: &App, status: f64) -> Html {
     } else {
         "text-sec-null"
     };
-    html!(cx, span.font-mono.font-medium.(colour) { (format_args!("{shown:.1}")) })
+    html!(cx, span.font-mono.font-medium.(colour) { (Fixed(shown, 1)) })
 }
 
 /// Renders the security status, name and region of a system for use inside a line.
@@ -357,16 +371,31 @@ pub fn fact(cx: &App, label: &str, value: &Html) -> Html {
     )
 }
 
-/// Renders the top of an entity page. `stats` is the table from `entity_stats`.
+/// Renders the row of `fact`s at the bottom of a `hero`.
+#[component]
+pub fn facts(cx: &App, facts: &Html) -> Html {
+    html!(cx, div class="flex flex-wrap gap-x-4 gap-y-1 text-xs" { (facts) })
+}
+
+/// Whether an entity can lose ships. Systems and regions can't, so they
+/// have no losses or efficiency to show.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Sides {
+    Both,
+    KillsOnly,
+}
+
+/// Renders the top of an entity page. `kind` is what the entity is and its
+/// ID, and `about` is what goes below the name, which ends with `facts`.
 #[component]
 pub fn hero(
     cx: &App,
     picture: Option<Icon>,
-    kind: &str,
+    kind: LazyText,
     name: &str,
-    lines: Option<&Html>,
-    facts: Option<&Html>,
-    stats: &Html,
+    stats: &EntityStats,
+    sides: Sides,
+    about: &Html,
 ) -> Html {
     html!(cx,
         section class="flex flex-wrap border-b border-line" {
@@ -377,11 +406,10 @@ pub fn hero(
                 div class="flex min-w-0 flex-col gap-1.5" {
                     div class="font-mono text-xs text-ink-muted" { (kind) }
                     h1 class="text-2xl font-semibold text-ink-strong" { (name) }
-                    (lines)
-                    div class="flex flex-wrap gap-x-4 gap-y-1 text-xs" { (facts) }
+                    (about)
                 }
             }
-            (stats)
+            @entity_stats(stats, sides)
         }
     )
 }
@@ -408,10 +436,9 @@ pub struct EntityStats {
 }
 
 /// Renders the stats table of `hero`, with one row for each period.
-///
-/// `sided` is false for systems and regions, which don't have losses or an efficiency.
 #[component]
-pub fn entity_stats(cx: &App, stats: &EntityStats, sided: bool) -> Html {
+fn entity_stats(cx: &App, stats: &EntityStats, sides: Sides) -> Html {
+    let sided = sides == Sides::Both;
     let columns: &[&str] = if sided {
         &[
             "Ships destroyed",
@@ -468,7 +495,7 @@ fn stats_row(cx: &App, label: &str, totals: &Totals, sided: bool) -> Html {
                 td.<STATS_CELL>.text-loss { (fmt::isk(totals.isk_lost)) }
                 td.<STATS_CELL>.text-ink-strong {
                     @match totals.efficiency() {
-                        Some(efficiency) => (format_args!("{:.1}%", efficiency * 100.0)),
+                        Some(efficiency) => { (Fixed(efficiency * 100.0, 1)) "%" }
                         None => "-",
                     }
                 }
@@ -477,21 +504,16 @@ fn stats_row(cx: &App, label: &str, totals: &Totals, sided: bool) -> Html {
     )
 }
 
-/// Renders the tag for an alliance or corporation that no longer exists.
+/// Renders the tag for an entity that no longer exists, which says
+/// `closed` for an alliance or corporation and `deleted` for a character.
 #[component]
-pub fn closed_tag(cx: &App) -> Html {
-    html!(cx, span class={ <TAG> " border border-line-strong px-1 text-ink-muted" } { "closed" })
-}
-
-/// Renders the tag for a character that has been deleted.
-#[component]
-pub fn deleted_tag(cx: &App) -> Html {
-    html!(cx, span class={ <TAG> " border border-line-strong px-1 text-ink-muted" } { "deleted" })
+pub fn gone_tag(cx: &App, how: &str) -> Html {
+    html!(cx, span class={ <TAG> " border border-line-strong px-1 text-ink-muted" } { (how) })
 }
 
 /// Renders a link with the logo and name of a corporation or alliance, for `hero`.
 #[component]
-pub fn logo_link(cx: &App, logo: Icon, href: &str, name: &str) -> Html {
+pub fn logo_link(cx: &App, logo: Icon, href: LazyText, name: LazyText) -> Html {
     html!(cx,
         a class="flex items-center gap-2 text-ink-strong hover:text-accent" href=(href) {
             @icon(logo, ICON_LOGO)

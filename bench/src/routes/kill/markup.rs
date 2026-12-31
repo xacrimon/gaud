@@ -6,7 +6,7 @@ use super::inventory::{self, Item};
 use super::shown::{Attacker, Killmail, Party};
 use crate::components::{self, ICON_HERO, Icon, LABEL, TAG};
 use crate::{App, fmt};
-use gaud::{Html, component, html, text};
+use gaud::{Fixed, Html, component, html, text};
 
 // Icon sizes of item rows. The smaller one is for loaded charges.
 const ICON_ITEM: u32 = 32;
@@ -82,14 +82,14 @@ fn victim(cx: &App, killmail: &Killmail) -> Html {
                     @if let Some(corporation) = &victim.corporation {
                         @components::logo_link(
                             Icon::corporation(corporation.id),
-                            &format!("/corporation/{}", corporation.id),
+                            text!("/corporation/" (corporation.id)),
                             &corporation.name,
                         )
                     }
                     @if let Some(alliance) = &victim.alliance {
                         @components::logo_link(
                             Icon::alliance(alliance.id),
-                            &format!("/alliance/{}", alliance.id),
+                            text!("/alliance/" (alliance.id)),
                             &alliance.name,
                         )
                     }
@@ -173,17 +173,15 @@ fn value(cx: &App, label: &str, value: f64, colour: &str) -> Html {
 #[component]
 fn items_panel(cx: &App, killmail: &Killmail) -> Html {
     let (dropped, destroyed) = inventory::tally(&killmail.items);
-    let subtitle = format!(
-        "{} dropped - {} destroyed",
-        fmt::number(dropped),
-        fmt::number(destroyed)
-    );
     let rows: Vec<&Item> = std::iter::once(&killmail.hull_row)
         .chain(&killmail.items)
         .collect();
 
     html!(cx,
-        @components::panel("Items", Some(&subtitle)) {
+        @components::panel(
+            "Items",
+            Some(text!((fmt::number(dropped)) " dropped - " (fmt::number(destroyed)) " destroyed")),
+        ) {
             div class="overflow-x-auto" {
                 div class="min-w-[32rem]" {
                     // The items are already sorted by slot.
@@ -260,7 +258,7 @@ fn attackers_panel(cx: &App, killmail: &Killmail) -> Html {
     let everyone = format!("/kill/{}?attackers=all", killmail.id);
 
     html!(cx,
-        @components::panel("Attackers", Some(&format!("{total} on the killmail"))) {
+        @components::panel("Attackers", Some(text!((total) " on the killmail"))) {
             @if attackers.is_empty() {
                 @components::empty("No attackers recorded.")
             } @else {
@@ -354,7 +352,7 @@ fn attacker_row(cx: &App, attacker: &Attacker, damage_taken: u64, top: bool) -> 
             div class="flex w-[68px] shrink-0 flex-col items-end font-mono" {
                 span class="text-ink-strong" { (fmt::number(attacker.damage_done)) }
                 @if let Some(share) = share {
-                    span class="text-xs text-ink-muted" { (format_args!("{share:.1}%")) }
+                    span class="text-xs text-ink-muted" { (Fixed(share, 1)) "%" }
                 }
             }
         }

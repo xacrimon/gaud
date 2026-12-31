@@ -4,7 +4,7 @@ use super::frame::{self, Frame};
 use super::{addresses, listing};
 use crate::data::{NOW, Rng, Role, Universe};
 use crate::{App, Page, Who, components, fmt};
-use gaud::{Html, component, html};
+use gaud::{Html, component, html, text};
 
 // ESI doesn't look up names longer than this.
 const MAX_NAME: u32 = 100;
@@ -36,10 +36,12 @@ fn refused<'a>(cx: &'a App, data: &'a Users) -> Html<'a> {
 #[component]
 fn render(cx: &App, added: &[User]) -> Html {
     html!(cx,
-        @components::section_head("users", Some(&"characters with access to wabbit"), None)
+        @components::section_head("users") {
+            @components::note { "characters with access to wabbit" }
+        }
         @listing::add_form(&listing::AddForm {
             post: addresses::USERS,
-            target: "#wabbit-users",
+            target: "wabbit-users",
             name: "name",
             title: "character",
             placeholder: "full name",
@@ -73,24 +75,24 @@ fn row(cx: &App, user: &User) -> Html {
     };
 
     html!(cx,
-        @listing::row(
-            &user.name,
-            &[
-                &role,
-                &html!(cx,
-                    (fmt::timestamp(user.added_at))
-                    @if let Some(added_by) = &user.added_by { " by " (added_by) }
-                ),
-            ],
-            (user.role != Role::Admin).then(|| html!(cx,
-                @listing::action(
-                    "remove",
-                    &format!("{}/{}/remove", addresses::USERS, user.character_id),
-                    "#wabbit-users",
-                    Some(&format!("Remove {} from wabbit?", user.name)),
-                )
-            )).as_ref(),
-        )
+        @listing::row {
+            @listing::name { (user.name) }
+            @listing::cell { (role) }
+            @listing::cell {
+                (fmt::timestamp(user.added_at))
+                @if let Some(added_by) = &user.added_by { " by " (added_by) }
+            }
+            @if user.role != Role::Admin {
+                @listing::last {
+                    @listing::action(
+                        "remove",
+                        text!(<addresses::USERS> "/" (user.character_id) "/remove"),
+                        "wabbit-users",
+                        Some(text!("Remove " (user.name) " from wabbit?")),
+                    )
+                }
+            }
+        }
     )
 }
 

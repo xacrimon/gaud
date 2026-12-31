@@ -169,7 +169,7 @@ pub struct Watched {
 
 impl Watched {
     /// Describes how long a visit lasted, as a lower bound if we didn't see it start or end.
-    pub fn stay(&self, visit: &Visit) -> String {
+    pub fn stay(&self, visit: &Visit) -> impl gaud::Text {
         let length = visit.left_at.unwrap_or(self.until) - visit.arrived_at;
         // We must have seen the arrival, and either the departure or that they are still there.
         let known = visit.came != Came::WasThere
@@ -177,40 +177,7 @@ impl Watched {
                 None => self.now,
                 Some(went) => !How::Went(went).is_unseen(),
             };
-        stay(length, known)
-    }
-}
-
-/// Formats a duration in whole minutes with at most two units: `5m`, `2h 5m`, `3d 4h`.
-fn duration(seconds: i64) -> String {
-    let (days, hours, minutes) = (seconds / 86_400, seconds / 3600 % 24, seconds / 60 % 60);
-    match (days, hours, minutes) {
-        (0, 0, _) => format!("{minutes}m"),
-        (0, _, 0) => format!("{hours}h"),
-        (0, _, _) => format!("{hours}h {minutes}m"),
-        (_, 0, _) => format!("{days}d"),
-        _ => format!("{days}d {hours}h"),
-    }
-}
-
-/// Describes how long someone was there, such as `3m` or `within a minute`.
-///
-/// If the time isn't `known`, they were there for at least that long.
-fn stay(seconds: i64, known: bool) -> String {
-    match (seconds < 60, known) {
-        (true, true) => "within a minute".to_owned(),
-        (true, false) => "at least a moment".to_owned(),
-        (false, true) => duration(seconds),
-        (false, false) => format!("at least {}", duration(seconds)),
-    }
-}
-
-/// Returns `pilot` for 1 and `pilots` for any other number.
-fn plural(number: u64, what: &str) -> String {
-    if number == 1 {
-        what.to_owned()
-    } else {
-        format!("{what}s")
+        fmt::stay(length, known)
     }
 }
 
@@ -323,7 +290,10 @@ pub fn render(
 pub fn panel(cx: &App, heading: &str, note: &Html, actions: Option<&Html>, content: &Html) -> Html {
     html!(cx,
         div id=<THERE> {
-            @components::section_head(heading, Some(note), actions)
+            @components::section_head(heading) {
+                @components::note { (note) }
+                @components::actions(actions)
+            }
             (content)
         }
     )
@@ -334,17 +304,13 @@ pub fn panel(cx: &App, heading: &str, note: &Html, actions: Option<&Html>, conte
 /// `count` is how many pilots are there in total, or `None` if unknown.
 pub fn pilots(history: &History, count: Option<u64>) -> String {
     let shown = history.there.len() as u64;
+    let plural = |number| if number == 1 { "" } else { "s" };
 
     match count {
         Some(count) if !history.asked.is_everything() => {
-            format!(
-                "{} of {} {}",
-                fmt::number(shown),
-                fmt::number(count),
-                plural(count, "pilot")
-            )
+            format!("{} of {} pilot{}", fmt::number(shown), fmt::number(count), plural(count))
         }
-        _ => format!("{} {}", fmt::number(shown), plural(shown, "pilot")),
+        _ => format!("{} pilot{}", fmt::number(shown), plural(shown)),
     }
 }
 
@@ -375,11 +341,10 @@ fn head(cx: &App, history: &History) -> Html {
 
     html!(cx,
         div id=<HEAD> {
-            @components::section_head(
-                "visits",
-                Some(&"most recent departure first"),
-                pager.as_ref(),
-            )
+            @components::section_head("visits") {
+                @components::note { "most recent departure first" }
+                @components::actions(pager.as_ref())
+            }
         }
     )
 }
@@ -503,13 +468,11 @@ const TIME: &str = "whitespace-nowrap text-ink-muted max-md:pl-4";
 #[component]
 fn pause(cx: &App, one: &Break) -> Html {
     let lasted = one.ended_at - one.started_at;
-    let after = if lasted < 60 { "" } else { "after " };
-
     html!(cx,
         tr class={ <ROW> " bg-surface" } {
             td.<CELL>.<TIME> { (fmt::time_of_day(one.ended_at)) }
             td class={ <CELL> " text-ink-muted" } colspan=(HEADINGS.len() - 1) {
-                "watched again " (after) (stay(lasted, true))
+                "watched again " @if lasted >= 60 { "after " } (fmt::stay(lasted, true))
             }
         }
     )
@@ -557,11 +520,6 @@ pub fn pilot(cx: &App, who: &Pilot) -> Html {
             span class="text-ink-muted" { " [" (ticker) "]" }
         }
     )
-}
-
-/// Formats a key for use as `before` in the link to the next page.
-pub fn cursor(at: i64, id: u64) -> String {
-    format!("{}T{}+00:00~{id}", fmt::date(at), fmt::time_of_day(at))
 }
 
 const STRUCTURES: &[&str] = &[
@@ -657,7 +615,7 @@ impl History {
             older: visits
                 .last()
                 .filter(|_| make.more)
-                .map(|last| cursor(oldest, last.id)),
+                .map(|last| crate::data::written(fmt::cursor(oldest, last.id))),
             visits,
             breaks,
             watched: Watched {

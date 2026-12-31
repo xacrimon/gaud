@@ -1,4 +1,4 @@
-use crate::components::{self, Icon};
+use crate::components::{self, Icon, Sides};
 use crate::data::{Rng, Universe};
 use crate::feed::loading::{KillEntity, Show};
 use crate::routes::Activity;
@@ -20,37 +20,38 @@ pub struct Corporation {
 fn show<'a>(cx: &'a App, found: &'a Corporation) -> Html<'a> {
     let activity = &found.activity;
     let id = found.id;
-    let lines = html!(cx,
-        div class="flex items-center gap-2" {
-            span class="font-mono text-ink-muted" { "[" (found.ticker) "]" }
-            @if found.closed { @components::closed_tag() }
-        }
-    );
-    let details = html!(cx,
-        @components::fact("Members") { (found.member_count) }
-        @if let Some(founded) = found.date_founded {
-            @components::fact("Founded") { (fmt::date(founded)) }
-        }
-        @if let Some(alliance_id) = found.alliance_id {
-            @components::fact("Alliance") {
-                @components::entity_link(
-                    text!("/alliance/" (alliance_id)),
-                    &found.alliance_name.clone().unwrap_or_else(|| format!("#{alliance_id}")),
-                )
-            }
-        }
-    );
-
     html!(cx,
         @layout::document(&found.name, false) {
             @components::hero(
                 Some(Icon::corporation(id)),
-                &format!("corporation {id}"),
+                text!("corporation " (id)),
                 &found.name,
-                Some(&lines),
-                Some(&details),
+                &activity.stats,
+                Sides::Both,
             ) {
-                @components::entity_stats(&activity.stats, true)
+                div class="flex items-center gap-2" {
+                    span class="font-mono text-ink-muted" { "[" (found.ticker) "]" }
+                    @if found.closed { @components::gone_tag("closed") }
+                }
+                @components::facts {
+                    @components::fact("Members") { (found.member_count) }
+                    @if let Some(founded) = found.date_founded {
+                        @components::fact("Founded") { (fmt::date(founded)) }
+                    }
+                    @if let Some(alliance_id) = found.alliance_id {
+                        @components::fact("Alliance") {
+                            @components::entity_link(
+                                text!("/alliance/" (alliance_id)),
+                                text!(
+                                    @match &found.alliance_name {
+                                        Some(name) => (name),
+                                        None => { "#" (alliance_id) }
+                                    }
+                                ),
+                            )
+                        }
+                    }
+                }
             }
             @feed::render(KillEntity::Corporation, id, activity.show, &activity.feed, &activity.around)
         }

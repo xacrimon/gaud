@@ -3,14 +3,14 @@
 use super::count_fields::{self, Of, Together, TypedCount};
 use super::filters::{Kind, Mistakes, Source, Typed};
 use super::frame::{self, Frame};
-use super::ruleset_list::{self, MAX_NAME, Webhook, counted, may_change, viewer_id};
+use super::ruleset_list::{self, MAX_NAME, Webhook, may_change, viewer_id};
 use super::{addresses, desktop, filter_fields, listing};
 use crate::components::{self, FIELD, LABEL, SUBMIT};
 use crate::data::{Rng, Universe};
 use crate::{App, Page, Who};
-use gaud::{Html, component, html};
+use gaud::{Html, component, html, text};
 
-const TARGET: &str = "#wabbit-ruleset";
+const TARGET: &str = "wabbit-ruleset";
 const MAX_MENTION: u32 = 40;
 
 const NOTE: &str = "font-mono text-xs text-ink-muted";
@@ -82,7 +82,8 @@ impl Count {
         };
         let who = format!("{} pilots{of}", self.at_least);
         match self.of {
-            Counted::Moved(minutes) => format!("{who} within {}", counted(minutes, "minute")),
+            Counted::Moved(1) => format!("{who} within 1 minute"),
+            Counted::Moved(minutes) => format!("{who} within {minutes} minutes"),
             Counted::There(source) => format!("{who} {} at once", source.place()),
         }
     }
@@ -168,16 +169,15 @@ fn render(cx: &App, data: &Shown) -> Html {
     let wanted: Vec<bool> = data.subscriptions.iter().map(|(_, sound)| *sound).collect();
 
     html!(cx,
-        div id=(TARGET.trim_start_matches('#')) {
-            @components::section_head(
-                &ruleset.name,
-                Some(&format!("by {}", ruleset.owner.as_deref().unwrap_or("nobody"))),
-                Some(&html!(cx,
+        div id=<TARGET> {
+            @components::section_head(&ruleset.name) {
+                @components::note { "by " (ruleset.owner.as_deref().unwrap_or("nobody")) }
+                @components::actions {
                     a class="font-mono text-xs text-ink-muted hover:text-accent" href=<addresses::RULESETS> {
                         "all rulesets"
                     }
-                )),
-            )
+                }
+            }
             @if may_change { @rename(ruleset, &path) }
             @rules(ruleset, &path, may_change, mistyped)
             @if may_change { @new_rule(&path, mistyped) }
@@ -193,7 +193,13 @@ fn rename(cx: &App, ruleset: &Ruleset, path: &str) -> Html {
     html!(cx,
         details class="border-b border-line px-4 py-2" {
             @summary_of("rename")
-            @listing::posting(&format!("{path}/rename"), TARGET, Some("mt-2 flex max-w-md gap-1.5"), &[422], false) {
+            @listing::posting(
+                text!((path) "/rename"),
+                TARGET,
+                Some("mt-2 flex max-w-md gap-1.5"),
+                &[422],
+                false,
+            ) {
                 @listing::failure("Could not rename the ruleset.")
                 input class=<FIELD>
                     type="text"
@@ -275,15 +281,14 @@ fn rule_item(
                 @if may_change {
                     div class="flex shrink-0 gap-3" {
                         @if at > 1 {
-                            @listing::action("move up", &format!("{path}/up"), TARGET, None)
+                            @listing::action("move up", text!((path) "/up"), TARGET, None)
                         }
                         @listing::action(
                             "remove",
-                            &format!("{path}/remove"),
+                            text!((path) "/remove"),
                             TARGET,
-                            Some(&format!(
-                                "Remove the rule {}? This also deletes its past alerts.",
-                                rule.typed.name,
+                            Some(text!(
+                                "Remove the rule " (rule.typed.name) "? This also deletes its past alerts."
                             )),
                         )
                     }
@@ -390,7 +395,7 @@ fn editor(
     let problem = mistakes.get("");
 
     html!(cx,
-        @listing::posting(post, TARGET, Some("mt-2 flex max-w-3xl flex-col gap-3"), &[422], false) {
+        @listing::posting(&post, TARGET, Some("mt-2 flex max-w-3xl flex-col gap-3"), &[422], false) {
             @listing::failure("Could not save the rule.")
             div class="flex flex-wrap gap-3" {
                 div class="flex min-w-48 grow flex-col gap-1" {
@@ -448,15 +453,17 @@ fn desktop_alerts(cx: &App, sound: Option<bool>, path: &str) -> Html {
     };
 
     html!(cx,
-        @components::section_head(
-            "desktop alerts",
-            Some(&"shown while a wabbit page is open"),
-            Some(&desktop::test_button(cx)),
-        )
+        @components::section_head("desktop alerts") {
+            @components::note { "shown while a wabbit page is open" }
+            @components::actions { @desktop::test_button() }
+        }
         @listing::posting(
-            &format!("{path}/subscribe"),
+            text!((path) "/subscribe"),
             TARGET,
-            Some(&format!("flex flex-wrap gap-x-4 gap-y-1 border-b border-line px-4 py-3 {NOTE}")),
+            Some(
+                "flex flex-wrap gap-x-4 gap-y-1 border-b border-line px-4 py-3 \
+                 font-mono text-xs text-ink-muted",
+            ),
             &[422],
             false,
         ) {
@@ -482,7 +489,9 @@ fn discord(
     let viewer = viewer_id(cx);
 
     html!(cx,
-        @components::section_head("discord", Some(&"webhooks that these alerts are posted to"), None)
+        @components::section_head("discord") {
+            @components::note { "webhooks that these alerts are posted to" }
+        }
         @listing::problem(problem)
         @if ruleset.webhooks.is_empty() {
             @components::empty("No webhooks.")
@@ -508,21 +517,21 @@ fn discord(
 #[component]
 fn destination(cx: &App, one: &Destination, path: &str, may_detach: bool) -> Html {
     html!(cx,
-        @listing::row(
-            &html!(cx, (one.name) (ruleset_list::refused(cx, one.refused.as_deref()))),
-            &[
-                &one.owner,
-                &one.mention.as_deref().unwrap_or("nobody"),
-            ],
-            may_detach.then(|| html!(cx,
-                @listing::action(
-                    "remove",
-                    &format!("{path}/webhooks/{}/detach", one.webhook_id),
-                    TARGET,
-                    Some(&format!("Stop posting these alerts to {}?", one.name)),
-                )
-            )).as_ref(),
-        )
+        @listing::row {
+            @listing::name { (one.name) (ruleset_list::refused(cx, one.refused.as_deref())) }
+            @listing::cell { (one.owner) }
+            @listing::cell { (one.mention.as_deref().unwrap_or("nobody")) }
+            @if may_detach {
+                @listing::last {
+                    @listing::action(
+                        "remove",
+                        text!((path) "/webhooks/" (one.webhook_id) "/detach"),
+                        TARGET,
+                        Some(text!("Stop posting these alerts to " (one.name) "?")),
+                    )
+                }
+            }
+        }
     )
 }
 
@@ -530,7 +539,7 @@ fn destination(cx: &App, one: &Destination, path: &str, may_detach: bool) -> Htm
 fn attach(cx: &App, own: &[Webhook], path: &str) -> Html {
     html!(cx,
         @listing::posting(
-            &format!("{path}/webhooks"),
+            text!((path) "/webhooks"),
             TARGET,
             Some("flex flex-col gap-1.5 px-4 py-3"),
             &[422],

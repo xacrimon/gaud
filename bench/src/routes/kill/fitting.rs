@@ -8,7 +8,7 @@
 use super::inventory::Slots;
 use crate::App;
 use crate::components::{self, Icon};
-use gaud::{Html, component, html};
+use gaud::{Fixed, Html, component, html};
 use std::ops::Range;
 
 /// The width and height of the drawing, in SVG units.
@@ -200,8 +200,8 @@ fn icon(cx: &App, item: &Fitted<'_>, radius: f64, angle: f64, size: u32) -> Html
 
     html!(cx,
         image href=(item.icon.src(size))
-            x=(format_args!("{:.1}", x - half))
-            y=(format_args!("{:.1}", y - half))
+            x=(Fixed(x - half, 1))
+            y=(Fixed(y - half, 1))
             width=(size)
             height=(size)
             aria-label={ (item.name) " (" (state) ")" }

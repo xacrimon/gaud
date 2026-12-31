@@ -72,7 +72,10 @@ fn render(cx: &App, asked: &Asked, changes: &[Change], older: Option<&str>) -> H
     };
 
     html!(cx,
-        @components::section_head("history", Some(&"newest first"), scroller.as_ref())
+        @components::section_head("history") {
+            @components::note { "newest first" }
+            @components::actions(scroller.as_ref())
+        }
         form class="flex flex-col gap-3 border-b border-line px-4 py-3" action=<addresses::HISTORY> {
             @filter_fields::render(&asked.typed, &asked.mistakes, &[Source::Map], true, "history")
             @paging::period_row(&asked.scrolled.period, &|since, until| {
@@ -94,12 +97,8 @@ fn render(cx: &App, asked: &Asked, changes: &[Change], older: Option<&str>) -> H
 
 #[component]
 fn row(cx: &App, change: &Change, asked: &Asked) -> Html {
-    let aside = aside(
-        change.seen,
-        change.now,
-        change.at - change.since,
-        change.since_known,
-    );
+    // How long it lasted is only said about what's now gone.
+    let lasted = change.at - change.since;
 
     html!(cx,
         tr class="border-b border-line-soft" {
@@ -116,8 +115,14 @@ fn row(cx: &App, change: &Change, asked: &Asked) -> Html {
                         span class="text-ink-strong" {
                             (changed(change.kind, change.was, change.now, change.most))
                         }
-                        @if let Some(aside) = &aside {
-                            " " (aside)
+                        @if !change.seen {
+                            " " <UNSEEN>
+                        } @else if change.now == 0 {
+                            @if lasted >= 60 {
+                                " after " (fmt::stay(lasted, change.since_known))
+                            } @else if change.since_known {
+                                " " (fmt::stay(lasted, true))
+                            }
                         }
                     }
                 }
@@ -176,53 +181,8 @@ fn changed(kind: Kind, was: u32, now: u32, most: u32) -> String {
     }
 }
 
-/// Formats a duration in whole minutes with at most two units: `5m`, `2h 5m`, `3d 4h`.
-pub(super) fn duration(seconds: i64) -> String {
-    let (days, hours, minutes) = (seconds / 86_400, seconds / 3600 % 24, seconds / 60 % 60);
-    match (days, hours, minutes) {
-        (0, 0, _) => format!("{minutes}m"),
-        (0, _, 0) => format!("{hours}h"),
-        (0, _, _) => format!("{hours}h {minutes}m"),
-        (_, 0, _) => format!("{days}d"),
-        _ => format!("{days}d {hours}h"),
-    }
-}
-
-/// Describes how long someone or something was there, such as `3m` or `within a minute`.
-///
-/// If the time isn't `known`, it was there for at least that long.
-pub(super) fn stay(lasted: i64, known: bool) -> String {
-    match (lasted < 60, known) {
-        (true, true) => "within a minute".to_owned(),
-        (true, false) => "at least a moment".to_owned(),
-        (false, true) => duration(lasted),
-        (false, false) => format!("at least {}", duration(lasted)),
-    }
-}
-
 /// For changes that happened while nobody was watching, where we don't know the exact time.
 pub(super) const UNSEEN: &str = "while nobody was watching";
-
-/// Returns what to add after a change, if anything.
-///
-/// This is either that nobody saw it, or how long it `lasted` if it's now gone.
-fn aside(seen: bool, now: u32, lasted: i64, known: bool) -> Option<String> {
-    if !seen {
-        return Some(UNSEEN.to_owned());
-    }
-    if now > 0 {
-        return None;
-    }
-    if lasted < 60 {
-        return known.then(|| stay(lasted, true));
-    }
-    Some(format!("after {}", stay(lasted, known)))
-}
-
-/// Formats the key of an entry for use as `before` in the link to the next page.
-pub(super) fn cursor(at: i64, id: u64) -> String {
-    format!("{}T{}+00:00~{id}", fmt::date(at), fmt::time_of_day(at))
-}
 
 /// Makes up the changes of a page whose newest one happened at `newest`.
 fn changes(universe: &Universe, rng: &mut Rng, newest: i64, limit: usize) -> Vec<Change> {
@@ -289,7 +249,7 @@ pub fn add(universe: &Universe, pages: &mut Vec<Page>) {
         asked: Asked::default(),
         older: found
             .last()
-            .map(|last| cursor(last.at, rng.range(1, 900_000))),
+            .map(|last| crate::data::written(fmt::cursor(last.at, rng.range(1, 900_000)))),
         changes: found,
     };
     pages.push(Page::new(
@@ -306,7 +266,7 @@ pub fn add(universe: &Universe, pages: &mut Vec<Page>) {
     };
     asked.typed.at_least = "2".to_owned();
     asked.scrolled.period.since = fmt::local_input(NOW - 30 * 86_400);
-    asked.scrolled.before = cursor(NOW - 90_000, rng.range(1, 900_000));
+    asked.scrolled.before = crate::data::written(fmt::cursor(NOW - 90_000, rng.range(1, 900_000)));
     let filtered = History {
         frame: Frame::new("History", addresses::HISTORY),
         asked,

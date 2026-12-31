@@ -7,13 +7,13 @@
 use super::filter_fields::{self, Asked};
 use super::filters::{Kind, Mistakes, Source, Typed};
 use super::frame::{self, Frame};
-use super::history_list::{UNSEEN, cursor, duration, stay};
+use super::history_list::UNSEEN;
 use super::listing::{self, CELL};
 use super::{addresses, paging};
 use crate::components::{self, LABEL, SUBMIT};
 use crate::data::{NOW, Named, Rng, System, Universe};
 use crate::{App, Page, Who, fmt};
-use gaud::{Html, component, html};
+use gaud::{Html, component, html, text};
 
 /// Changes per page.
 const LIMIT: usize = 100;
@@ -170,7 +170,9 @@ fn characters(cx: &App, ours: &Ours, problem: Option<&str>) -> Html {
     html!(cx,
         div id=<CHARACTERS> {
             @listing::problem(problem)
-            @components::section_head("our characters", Some(&"each sees who is in its system"), None)
+            @components::section_head("our characters") {
+                @components::note { "each sees who is in its system" }
+            }
             @if !ours.idle.is_empty() {
                 @send(&ours.idle)
             }
@@ -184,8 +186,8 @@ fn characters(cx: &App, ours: &Ours, problem: Option<&str>) -> Html {
 fn send(cx: &App, idle: &[Named]) -> Html {
     html!(cx,
         @listing::posting(
-            &format!("{}/travel", addresses::SITES),
-            &format!("#{CHARACTERS}"),
+            text!(<addresses::SITES> "/travel"),
+            CHARACTERS,
             Some(listing::ADDING),
             &[422],
             false,
@@ -221,19 +223,17 @@ fn present(cx: &App, ours: &Ours) -> Html {
             } @else {
                 @listing::table_of(&["name", "system", "where", ""]) {
                     @for one in &ours.present {
-                        @listing::row(
-                            &one.name,
-                            &[
-                                &html!(cx,
-                                    @if let Some(location) = &one.location {
-                                        @frame::system(&location.system, None, None)
-                                    }
-                                ),
-                                &whereabouts(cx, one),
-                            ],
+                        @listing::row {
+                            @listing::name { (one.name) }
+                            @listing::cell {
+                                @if let Some(location) = &one.location {
+                                    @frame::system(&location.system, None, None)
+                                }
+                            }
+                            @listing::cell { @whereabouts(one) }
                             // A character without an order gets an empty cell.
-                            Some(&html!(cx, @if one.has_order { @stop(one) })),
-                        )
+                            @listing::last { @if one.has_order { @stop(one) } }
+                        }
                     }
                 }
             }
@@ -246,12 +246,11 @@ fn stop(cx: &App, one: &Present) -> Html {
     html!(cx,
         @listing::action(
             "stop",
-            &format!("{}/travel/{}/stop", addresses::SITES, one.id),
-            &format!("#{CHARACTERS}"),
-            Some(&format!(
-                "Stop sending {} to Pochven? If it is in space, it will still dock at the station \
-                 it is flying to.",
-                one.name,
+            text!(<addresses::SITES> "/travel/" (one.id) "/stop"),
+            CHARACTERS,
+            Some(text!(
+                "Stop sending " (one.name) " to Pochven? "
+                "If it is in space, it will still dock at the station it is flying to."
             )),
         )
     )
@@ -273,7 +272,7 @@ fn whereabouts(cx: &App, one: &Present) -> Html {
                     @if heading.to_jita && heading.left == 0 {
                         ", getting a filament"
                     } @else {
-                        ", on its way to " (heading.end) ", " (counted(heading.left, "jump")) " left"
+                        ", on its way to " (heading.end) ", " (fmt::counted(heading.left, "jump")) " left"
                     }
                 }
             }
@@ -289,11 +288,6 @@ fn place(location: &Location) -> &str {
     }
 }
 
-/// Formats a number with its noun, such as `1 jump` or `3 jumps`.
-fn counted(number: u32, what: &str) -> String {
-    format!("{number} {what}{}", if number == 1 { "" } else { "s" })
-}
-
 #[component]
 fn up(cx: &App, shown: &Shown) -> Html {
     let Some(up) = &shown.up else {
@@ -302,11 +296,12 @@ fn up(cx: &App, shown: &Shown) -> Html {
 
     let mut ordered: Vec<&Up> = up.iter().collect();
     ordered.sort_by_key(|one| (&one.system.name, &one.site));
-    let heading = format!("sites: {} up", fmt::number(up.len() as u64));
 
     html!(cx,
         div id=<UP> {
-            @components::section_head(&heading, Some(&checked(cx, shown)), None)
+            @components::section_head(&format!("sites: {} up", up.len())) {
+                @components::note { @checked(shown) }
+            }
             @if shown.heard.is_none() {
                 @components::empty("We haven't got the sites from EVE yet.")
             } @else if ordered.is_empty() {
@@ -331,7 +326,7 @@ fn checked(cx: &App, shown: &Shown) -> Html {
         @match shown.heard.filter(|_| shown.is_watched) {
             Some(heard) => {
                 span class="text-kill" { "watched" }
-                ", last checked " (duration(cx.now - heard)) " ago"
+                ", last checked " (fmt::duration(cx.now - heard)) " ago"
             }
             None => {
                 span class="text-loss" { "not watched" }
@@ -355,15 +350,12 @@ fn up_row(cx: &App, one: &Up, shown: &Shown) -> Html {
     let known = one.since_known && shown.is_watched;
 
     html!(cx,
-        @listing::row(
-            &system(cx, &one.system, &shown.asked),
-            &[
-                &site(cx, &one.site),
-                &stay(until - one.since, known),
-                &fmt::timestamp(one.since),
-            ],
-            None,
-        )
+        @listing::row {
+            @listing::name { @system(&one.system, &shown.asked) }
+            @listing::cell { @site(&one.site) }
+            @listing::cell { (fmt::stay(until - one.since, known)) }
+            @listing::cell { (fmt::timestamp(one.since)) }
+        }
     )
 }
 
@@ -371,11 +363,10 @@ fn up_row(cx: &App, one: &Up, shown: &Shown) -> Html {
 fn head(cx: &App, shown: &Shown) -> Html {
     html!(cx,
         div id=<HEAD> {
-            @components::section_head(
-                "history",
-                Some(&"newest first, times can be some minutes late"),
-                pager(cx, shown).as_ref(),
-            )
+            @components::section_head("history") {
+                @components::note { "newest first, times can be some minutes late" }
+                @components::actions(pager(cx, shown).as_ref())
+            }
         }
     )
 }
@@ -420,15 +411,6 @@ fn changes(cx: &App, shown: &Shown) -> Html {
 
 #[component]
 fn change_row(cx: &App, change: &SiteChange, shown: &Shown) -> Html {
-    let mut asides = Vec::new();
-    if !change.seen {
-        asides.push(UNSEEN.to_owned());
-    }
-    if let Some(lasted) = change.lasted {
-        asides.push(after(lasted, change.lasted_known));
-    }
-    let asides = asides.join(", ");
-
     html!(cx,
         tr class="border-b border-line-soft" {
             td class={ <CELL> " text-ink-muted md:whitespace-nowrap" } { (fmt::timestamp(change.at)) }
@@ -440,22 +422,20 @@ fn change_row(cx: &App, change: &SiteChange, shown: &Shown) -> Html {
                 span class=(if change.appeared { "text-kill" } else { "text-loss" }) {
                     (if change.appeared { "appeared" } else { "gone" })
                 }
-                " " (asides)
+                " "
+                @if !change.seen { <UNSEEN> }
+                // The time is never exact, since we only see the sites every few minutes.
+                @if let Some(lasted) = change.lasted {
+                    @if !change.seen { ", " }
+                    @if change.lasted_known {
+                        "after about " (fmt::duration(lasted))
+                    } @else {
+                        "after " (fmt::stay(lasted, false))
+                    }
+                }
             }
         }
     )
-}
-
-/// Describes how long a site was there, such as `after about 2h 5m`.
-///
-/// The time is never exact, since we only see the sites every few minutes. If it isn't
-/// `known`, the site was there for at least that long.
-fn after(lasted: i64, known: bool) -> String {
-    if known {
-        format!("after about {}", duration(lasted))
-    } else {
-        format!("after {}", stay(lasted, false))
-    }
 }
 
 #[component]
@@ -584,7 +564,7 @@ pub fn add(universe: &Universe, pages: &mut Vec<Page>) {
         up: Some(sites_up(rng, pochven, 42)),
         older: changes
             .last()
-            .map(|last| cursor(last.at, rng.range(1, 400_000))),
+            .map(|last| crate::data::written(fmt::cursor(last.at, rng.range(1, 400_000)))),
         changes,
         heard: Some(NOW - 140),
         is_watched: true,
@@ -610,7 +590,7 @@ pub fn add(universe: &Universe, pages: &mut Vec<Page>) {
         ..Asked::default()
     };
     asked.scrolled.period.since = fmt::local_input(NOW - 14 * 86_400);
-    asked.scrolled.before = cursor(NOW - 200_000, rng.range(1, 400_000));
+    asked.scrolled.before = crate::data::written(fmt::cursor(NOW - 200_000, rng.range(1, 400_000)));
     let later = Shown {
         asked,
         up: None,
@@ -668,7 +648,7 @@ pub fn add(universe: &Universe, pages: &mut Vec<Page>) {
         up: Some(sites_up(rng, pochven, 37)),
         older: changes
             .last()
-            .map(|last| cursor(last.at, rng.range(1, 400_000))),
+            .map(|last| crate::data::written(fmt::cursor(last.at, rng.range(1, 400_000)))),
         changes,
         heard: Some(NOW - 5400),
         is_watched: false,

@@ -4,7 +4,7 @@ use super::filter_fields;
 use super::filters::Mistakes;
 use crate::App;
 use crate::components::FIELD;
-use gaud::{Html, component, html};
+use gaud::{Html, component, html, text};
 
 const MAX_TYPED: u32 = 20;
 
@@ -61,21 +61,21 @@ impl Default for TypedCount {
 #[component]
 pub fn render(cx: &App, typed: &TypedCount, mistakes: &Mistakes, id: &str) -> Html {
     html!(cx,
-        @filter_fields::row() {
-            @filter_fields::labelled(&format!("{id}-pilots_counted"), "minimum pilots", mistakes.get("pilots_counted"), false) {
+        @filter_fields::row {
+            @filter_fields::labelled(text!((id) "-pilots_counted"), "minimum pilots", mistakes.get("pilots_counted"), false) {
                 @number(id, mistakes, "pilots_counted", &typed.pilots_counted, "not counted", "w-32")
             }
-            @filter_fields::labelled(&format!("{id}-of"), "that", mistakes.get("of"), false) {
+            @filter_fields::labelled(text!((id) "-of"), "that", mistakes.get("of"), false) {
                 select class={ <FIELD> " flex-none" } id={ (id) "-of" } name="of" {
                     @for (one, value, text) in OF {
                         option value=(value) selected[one == typed.of] { (text) }
                     }
                 }
             }
-            @filter_fields::labelled(&format!("{id}-minutes"), "minutes", mistakes.get("minutes"), false) {
+            @filter_fields::labelled(text!((id) "-minutes"), "minutes", mistakes.get("minutes"), false) {
                 @number(id, mistakes, "minutes", &typed.minutes, "2", "w-20")
             }
-            @filter_fields::labelled(&format!("{id}-together"), "counting", mistakes.get("together"), false) {
+            @filter_fields::labelled(text!((id) "-together"), "counting", mistakes.get("together"), false) {
                 select class={ <FIELD> " flex-none" } id={ (id) "-together" } name="together" {
                     @for (one, value, text) in TOGETHER {
                         option value=(value) selected[one == typed.together] { (text) }
