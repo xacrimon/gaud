@@ -173,7 +173,7 @@ fn render(cx: &App, data: &Shown) -> Html {
                 &ruleset.name,
                 Some(&format!("by {}", ruleset.owner.as_deref().unwrap_or("nobody"))),
                 Some(html!(cx,
-                    a class="font-mono text-xs text-ink-muted hover:text-accent" href=(addresses::RULESETS) {
+                    a class="font-mono text-xs text-ink-muted hover:text-accent" href=<addresses::RULESETS> {
                         "all rulesets"
                     }
                 )),
@@ -195,7 +195,7 @@ fn rename(cx: &App, ruleset: &Ruleset, path: &str) -> Html {
             @summary_of("rename")
             @listing::posting(&format!("{path}/rename"), TARGET, Some("mt-2 flex max-w-md gap-1.5"), &[422], false) {
                 @listing::failure("Could not rename the ruleset.")
-                input class=(FIELD)
+                input class=<FIELD>
                     type="text"
                     name="name"
                     aria-label="name"
@@ -204,7 +204,7 @@ fn rename(cx: &App, ruleset: &Ruleset, path: &str) -> Html {
                     pattern=r".*\S.*"
                     autocomplete="off"
                     required;
-                button class=(SUBMIT) type="submit" { "rename" }
+                button class=<SUBMIT> type="submit" { "rename" }
             }
         }
     )
@@ -228,7 +228,7 @@ fn rules(
             @components::empty("No rules yet. There are no alerts without rules.")
         } @else {
             div {
-                p class={ "border-b border-line-soft px-4 py-2 " (NOTE) } {
+                p class={ "border-b border-line-soft px-4 py-2 " <NOTE> } {
                     "Rules are checked in order, and only the first one that matches applies. Rules that "
                     "count pilots are separate. They count everyone who isn't ignored by a rule above them."
                 }
@@ -394,8 +394,8 @@ fn editor(
             @listing::failure("Could not save the rule.")
             div class="flex flex-wrap gap-3" {
                 div class="flex min-w-48 grow flex-col gap-1" {
-                    label class=(LABEL) for={ (id) "-name" } { "name" }
-                    input class={ (FIELD) " flex-none" }
+                    label class=<LABEL> for={ (id) "-name" } { "name" }
+                    input class={ <FIELD> " flex-none" }
                         id={ (id) "-name" }
                         type="text"
                         name="name"
@@ -406,8 +406,8 @@ fn editor(
                         required;
                 }
                 div class="flex flex-col gap-1" {
-                    label class=(LABEL) for={ (id) "-effect" } { "then" }
-                    select class={ (FIELD) " flex-none" } id={ (id) "-effect" } name="effect" {
+                    label class=<LABEL> for={ (id) "-effect" } { "then" }
+                    select class={ <FIELD> " flex-none" } id={ (id) "-effect" } name="effect" {
                         @for one in Effect::EVERY {
                             option value=(one.value()) selected[one == typed.effect] { (one.value()) }
                         }
@@ -417,7 +417,7 @@ fn editor(
             @filter_fields::render(&typed.filter, mistakes, &Source::EVERY, true, id)
             @count_fields::render(count, mistakes, id)
             div class="flex items-center gap-3" {
-                button class=(SUBMIT) type="submit" { (submit) }
+                button class=<SUBMIT> type="submit" { (submit) }
                 p."font-mono text-xs"."text-loss"[problem.is_some()]."text-ink-muted"[problem.is_none()] {
                     (problem.unwrap_or("Fields that are left empty match anything."))
                 }
@@ -494,9 +494,9 @@ fn discord(
             }
         }
         @if own.is_empty() {
-            p class={ "px-4 py-3 " (NOTE) } {
+            p class={ "px-4 py-3 " <NOTE> } {
                 "To post these alerts to a channel, "
-                a class="text-ink hover:text-accent" href=(addresses::RULESETS) { "add a webhook" }
+                a class="text-ink hover:text-accent" href=<addresses::RULESETS> { "add a webhook" }
                 " first."
             }
         } @else {
@@ -537,21 +537,21 @@ fn attach(cx: &App, own: &[Webhook], path: &str) -> Html {
             false,
         ) {
             @listing::failure("Could not add that webhook.")
-            label class=(LABEL) for="attach-webhook" { "post to one of your webhooks" }
+            label class=<LABEL> for="attach-webhook" { "post to one of your webhooks" }
             div class="flex max-w-3xl flex-wrap gap-1.5" {
-                select class=(FIELD) id="attach-webhook" name="webhook_id" {
+                select class=<FIELD> id="attach-webhook" name="webhook_id" {
                     @for one in own {
                         option value=(one.id) { (one.name) }
                     }
                 }
-                input class=(FIELD)
+                input class=<FIELD>
                     type="text"
                     name="mention"
                     aria-label="who to ping"
                     placeholder="ping: @here, @everyone, <@&role id>"
                     maxlength=(MAX_MENTION)
                     autocomplete="off";
-                button class=(SUBMIT) type="submit" { "add" }
+                button class=<SUBMIT> type="submit" { "add" }
             }
         }
     )

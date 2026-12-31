@@ -109,7 +109,7 @@ fn ordered<'a>(cx: &'a App, shown: &'a Grids) -> Html<'a> {
 #[component]
 fn listed(cx: &App, shown: &Grids) -> Html {
     html!(cx,
-        div id=(ID) {
+        div id=<ID> {
             @listing::problem(shown.problem.as_deref())
             @watched(shown)
             @components::section_head(
@@ -129,7 +129,7 @@ fn listed(cx: &App, shown: &Grids) -> Html {
 #[component]
 fn watched(cx: &App, shown: &Grids) -> Html {
     html!(cx,
-        div id=(WATCHED) {
+        div id=<WATCHED> {
             @if shown.watched.is_empty() {
                 @components::empty("No grids are being watched.")
             } @else {
@@ -146,7 +146,7 @@ fn watched(cx: &App, shown: &Grids) -> Html {
 #[component]
 fn idle(cx: &App, shown: &Grids) -> Html {
     html!(cx,
-        div id=(IDLE) {
+        div id=<IDLE> {
             @if shown.idle.is_empty() {
                 @components::empty("No other characters are online.")
             } @else {
@@ -163,7 +163,7 @@ fn idle(cx: &App, shown: &Grids) -> Html {
 #[component]
 fn before(cx: &App, shown: &Grids) -> Html {
     html!(cx,
-        div id=(BEFORE) {
+        div id=<BEFORE> {
             @if !shown.ended.is_empty() {
                 @components::section_head("watched before", None, None)
                 @listing::table_of(&["structure", "until"]) {
@@ -260,7 +260,7 @@ fn travel(cx: &App, idle: &[Character]) -> Html {
             false,
         ) {
             @listing::failure("Could not send that character.")
-            label class=(LABEL) for="structure" { "send to a structure" }
+            label class=<LABEL> for="structure" { "send to a structure" }
             div class="flex max-w-2xl flex-wrap gap-1.5" {
                 select class="h-[30px] border border-line-strong bg-bg px-2 font-mono text-xs"
                     name="character_id"
@@ -269,7 +269,7 @@ fn travel(cx: &App, idle: &[Character]) -> Html {
                         option value=(character.id) { (character.name) }
                     }
                 }
-                input class=(FIELD)
+                input class=<FIELD>
                     id="structure"
                     type="text"
                     name="structure"
@@ -277,7 +277,7 @@ fn travel(cx: &App, idle: &[Character]) -> Html {
                     maxlength=(MAX_STRUCTURE)
                     autocomplete="off"
                     required;
-                button class=(SUBMIT) type="submit" { "go" }
+                button class=<SUBMIT> type="submit" { "go" }
             }
             p class="font-mono text-xs text-ink-muted" {
                 "The character leaves its ship behind and flies there in its capsule, through high "

@@ -70,9 +70,9 @@ pub fn add_form(cx: &App, form: &AddForm<'_>) -> Html {
     html!(cx,
         @posting(form.post, form.target, Some(ADDING), form.problems, true) {
             @failure(form.on_failure)
-            label class=(LABEL) for=(id) { (form.title) }
+            label class=<LABEL> for=(id) { (form.title) }
             div class="flex max-w-md gap-1.5" {
-                input class=(FIELD)
+                input class=<FIELD>
                     id=(id)
                     type="text"
                     name=(form.name)
@@ -81,7 +81,7 @@ pub fn add_form(cx: &App, form: &AddForm<'_>) -> Html {
                     pattern=r".*\S.*"
                     autocomplete="off"
                     required;
-                button class=(SUBMIT) type="submit" { (form.submit) }
+                button class=<SUBMIT> type="submit" { (form.submit) }
             }
         }
     )
@@ -104,7 +104,7 @@ pub fn table_of(cx: &App, headings: &[&str], rows: Html) -> Html {
             thead {
                 tr class="border-b border-line" {
                     @for heading in headings {
-                        th class={ "px-4 py-1.5 text-left " (LABEL) } { (heading) }
+                        th class={ "px-4 py-1.5 text-left " <LABEL> } { (heading) }
                     }
                 }
             }
@@ -118,9 +118,9 @@ pub fn table_of(cx: &App, headings: &[&str], rows: Html) -> Html {
 pub fn row(cx: &App, name: Html, cells: &[Html<'_>], action: Option<Html>) -> Html {
     html!(cx,
         tr class="border-b border-line-soft" {
-            td class={ (CELL) " wrap-anywhere text-ink-strong" } { (name) }
+            td class={ <CELL> " wrap-anywhere text-ink-strong" } { (name) }
             @for cell in cells {
-                td class={ (CELL) " text-ink-muted" } { (cell) }
+                td class={ <CELL> " text-ink-muted" } { (cell) }
             }
             @if let Some(action) = &action {
                 td class="px-4 py-1.5 text-right" { (action) }

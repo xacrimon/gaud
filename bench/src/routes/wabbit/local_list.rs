@@ -59,7 +59,7 @@ fn news<'a>(cx: &'a App, shown: &'a Local) -> Html<'a> {
 #[component]
 fn listed(cx: &App, shown: &Local) -> Html {
     html!(cx,
-        div id=(ID) {
+        div id=<ID> {
             @if shown.followed.is_empty() {
                 @components::empty("None of our characters are in a system right now.")
             } @else {

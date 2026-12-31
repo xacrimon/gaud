@@ -37,7 +37,7 @@ pub const TAG: &str = "font-mono text-[10px] font-semibold uppercase tracking-[.
 pub fn section_head(cx: &App, heading: &str, note: Option<&str>, actions: Option<Html>) -> Html {
     html!(cx,
         header class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2" {
-            h2 class=(HEADING) { (heading) }
+            h2 class=<HEADING> { (heading) }
             @if let Some(note) = note {
                 span class="font-mono text-xs text-ink-muted" { (note) }
             }
@@ -58,7 +58,7 @@ pub fn section_head_with(
 ) -> Html {
     html!(cx,
         header class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2" {
-            h2 class=(HEADING) { (heading) }
+            h2 class=<HEADING> { (heading) }
             @if let Some(note) = &note {
                 span class="font-mono text-xs text-ink-muted" { (note) }
             }
@@ -429,7 +429,7 @@ pub fn entity_stats(cx: &App, stats: &EntityStats, sided: bool) -> Html {
                     tr {
                         td {}
                         @for column in columns {
-                            th class={ (LABEL) " border-l border-line-soft px-4 py-1.5 text-right" }
+                            th class={ <LABEL> " border-l border-line-soft px-4 py-1.5 text-right" }
                                 scope="col" { (column) }
                         }
                     }
@@ -450,15 +450,15 @@ const STATS_CELL: &str = "border-l border-line-soft px-4 py-1.5 text-right font-
 fn stats_row(cx: &App, label: &str, totals: &Totals, sided: bool) -> Html {
     html!(cx,
         tr class="border-t border-line-soft" {
-            th class={ (LABEL) " px-4 py-1.5 text-left" } scope="row" { (label) }
-            td.(STATS_CELL).text-kill { (fmt::number(totals.ships_destroyed)) }
+            th class={ <LABEL> " px-4 py-1.5 text-left" } scope="row" { (label) }
+            td.<STATS_CELL>.text-kill { (fmt::number(totals.ships_destroyed)) }
             @if sided {
-                td.(STATS_CELL).text-loss { (fmt::number(totals.ships_lost)) }
+                td.<STATS_CELL>.text-loss { (fmt::number(totals.ships_lost)) }
             }
-            td.(STATS_CELL).text-kill { (fmt::isk(totals.isk_destroyed)) }
+            td.<STATS_CELL>.text-kill { (fmt::isk(totals.isk_destroyed)) }
             @if sided {
-                td.(STATS_CELL).text-loss { (fmt::isk(totals.isk_lost)) }
-                td.(STATS_CELL).text-ink-strong {
+                td.<STATS_CELL>.text-loss { (fmt::isk(totals.isk_lost)) }
+                td.<STATS_CELL>.text-ink-strong {
                     @match totals.efficiency() {
                         Some(efficiency) => (format_args!("{:.1}%", efficiency * 100.0)),
                         None => "-",
@@ -472,13 +472,13 @@ fn stats_row(cx: &App, label: &str, totals: &Totals, sided: bool) -> Html {
 /// Renders the tag for an alliance or corporation that no longer exists.
 #[component]
 pub fn closed_tag(cx: &App) -> Html {
-    html!(cx, span class={ (TAG) " border border-line-strong px-1 text-ink-muted" } { "closed" })
+    html!(cx, span class={ <TAG> " border border-line-strong px-1 text-ink-muted" } { "closed" })
 }
 
 /// Renders the tag for a character that has been deleted.
 #[component]
 pub fn deleted_tag(cx: &App) -> Html {
-    html!(cx, span class={ (TAG) " border border-line-strong px-1 text-ink-muted" } { "deleted" })
+    html!(cx, span class={ <TAG> " border border-line-strong px-1 text-ink-muted" } { "deleted" })
 }
 
 /// Renders a link with the logo and name of a corporation or alliance, for `hero`.

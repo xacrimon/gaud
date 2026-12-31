@@ -101,7 +101,7 @@ pub fn entity_section(cx: &App, entity: KillEntity, id: u64, show: Show, feed: &
                 @if sided {
                     div class="flex gap-1" {
                         @for choice in Show::EVERY {
-                            a.(CHIP).(CHIP_CHOSEN)[choice == show].(CHIP_CHOICE)[choice != show]
+                            a.<CHIP>.<CHIP_CHOSEN>[choice == show].<CHIP_CHOICE>[choice != show]
                                 href=(links.page(1, choice))
                                 hx-get=(links.part(1, choice))
                                 hx-push-url=(links.page(1, choice))
@@ -220,7 +220,7 @@ fn pager<'a>(cx: &'a App, feed: &'a Feed, links: Links, show: Show) -> Option<Ht
                     span class="self-center px-0.5 font-mono text-xs text-ink-muted" { "..." }
                 }
                 @if page == feed.page {
-                    span class={ (CHIP) " " (CHIP_CHOSEN) " min-w-7 text-center" } aria-current="page" {
+                    span class={ <CHIP> " " <CHIP_CHOSEN> " min-w-7 text-center" } aria-current="page" {
                         (page)
                     }
                 } @else {
@@ -248,7 +248,7 @@ fn page_link(
     label: Option<&str>,
 ) -> Html {
     html!(cx,
-        a class={ (CHIP) " " (CHIP_CHOICE) " min-w-7 text-center" }
+        a class={ <CHIP> " " <CHIP_CHOICE> " min-w-7 text-center" }
             href=(links.page(page, show))
             hx-get=(links.part(page, show))
             hx-push-url=(links.page(page, show))
@@ -397,7 +397,7 @@ fn table(cx: &App, entries: &[Entry], grid: &str, sides: bool) -> Html {
     html!(cx,
         div class="overflow-x-auto" {
             div class="min-w-[60rem]" {
-                div class={ (grid) " " (LABEL) " border-b border-line py-1.5" } {
+                div class={ (grid) " " <LABEL> " border-b border-line py-1.5" } {
                     @if sides { span {} }
                     span { "Time" }
                     span class="text-right" { "ISK" }
@@ -421,9 +421,9 @@ fn row(cx: &App, entry: &Entry, grid: &str, sides: bool) -> Html {
         div.(grid)."h-12 border-b border-line-soft".bg-loss-surface[entry.loss] {
             @if sides {
                 @if entry.loss {
-                    span class={ (TAG) " text-loss" } { "loss" }
+                    span class={ <TAG> " text-loss" } { "loss" }
                 } @else {
-                    span class={ (TAG) " text-kill" } { "kill" }
+                    span class={ <TAG> " text-kill" } { "kill" }
                 }
             }
             a class="font-mono text-xs text-ink-muted hover:text-accent" href=(href) {
@@ -452,7 +452,7 @@ fn row(cx: &App, entry: &Entry, grid: &str, sides: bool) -> Html {
 fn involved(cx: &App, entry: &Entry) -> Html {
     html!(cx,
         @if let Some(tag) = entry.tag {
-            span.(TAG).shrink-0.text-kill[tag == Tag::Solo].text-ink-muted[tag != Tag::Solo] {
+            span.<TAG>.shrink-0.text-kill[tag == Tag::Solo].text-ink-muted[tag != Tag::Solo] {
                 (tag.text())
             }
         } @else if entry.attackers > 1 {

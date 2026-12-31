@@ -123,13 +123,13 @@ fn victim(cx: &App, killmail: &Killmail) -> Html {
                         }
                     }
                 }
-                @components::detail("Time") { span class=(MONO) { (fmt::timestamp(killmail.time)) } }
+                @components::detail("Time") { span class=<MONO> { (fmt::timestamp(killmail.time)) } }
                 @components::detail("Damage") {
-                    span class=(MONO) { (fmt::number(killmail.damage_taken)) }
+                    span class=<MONO> { (fmt::number(killmail.damage_taken)) }
                 }
-                @components::detail("Attackers") { span class=(MONO) { (killmail.attacker_count) } }
+                @components::detail("Attackers") { span class=<MONO> { (killmail.attacker_count) } }
                 @if let Some(war_id) = killmail.war_id {
-                    @components::detail("War") { span class=(MONO) { (war_id) } }
+                    @components::detail("War") { span class=<MONO> { (war_id) } }
                 }
             }
             div class="mt-auto" {
@@ -142,16 +142,16 @@ fn victim(cx: &App, killmail: &Killmail) -> Html {
                 }
                 div class="flex flex-wrap gap-1 border-t border-line px-4 py-2" {
                     // The script copies `data-copy` on click.
-                    button class=(ACTION)
+                    button class=<ACTION>
                         type="button"
                         data-copy=(eft::export(&killmail.ship.name, pilot, &killmail.items, killmail.slots)) {
                         "copy EFT"
                     }
-                    a class=(ACTION)
+                    a class=<ACTION>
                         href={ "https://esi.evetech.net/killmails/" (killmail.id) "/" (killmail.hash) "/" } {
                         "ESI json"
                     }
-                    a class=(ACTION) href=(dotlan) { "dotlan" }
+                    a class=<ACTION> href=(dotlan) { "dotlan" }
                 }
             }
         }
@@ -163,7 +163,7 @@ fn victim(cx: &App, killmail: &Killmail) -> Html {
 fn value(cx: &App, label: &str, value: f64, colour: &str) -> Html {
     html!(cx,
         div class="flex-1 border-r border-line px-4 py-2.5 last:border-r-0" {
-            div class=(LABEL) { (label) }
+            div class=<LABEL> { (label) }
             span."mt-0.5 block font-mono text-[15px]".(colour) { (fmt::isk(value)) }
         }
     )
@@ -203,7 +203,7 @@ fn item_group(cx: &App, items: &[&Item]) -> Html {
 
     html!(cx,
         section {
-            h3 class={ (LABEL) " flex justify-between gap-3 border-b border-line-soft bg-surface px-4 py-1.5" } {
+            h3 class={ <LABEL> " flex justify-between gap-3 border-b border-line-soft bg-surface px-4 py-1.5" } {
                 (items[0].slot.heading())
                 @if total > 0.0 {
                     span class="tracking-normal normal-case" { (fmt::isk(total)) }
@@ -221,7 +221,7 @@ fn item_group(cx: &App, items: &[&Item]) -> Html {
 #[component]
 fn item_row(cx: &App, item: &Item) -> Html {
     html!(cx,
-        div.(ITEM_GRID)."border-b border-line-soft"."h-[30px]"[item.loaded]."h-[38px]"[!item.loaded] {
+        div.<ITEM_GRID>."border-b border-line-soft"."h-[30px]"[item.loaded]."h-[38px]"[!item.loaded] {
             div class="flex justify-center" {
                 @components::icon(
                     Icon::art(item.type_id, item.art),
@@ -234,9 +234,9 @@ fn item_row(cx: &App, item: &Item) -> Html {
                 @if item.quantity > 1 { "x" (fmt::number(item.quantity)) }
             }
             @if item.dropped {
-                span class={ (TAG) " text-kill" } { "dropped" }
+                span class={ <TAG> " text-kill" } { "dropped" }
             } @else {
-                span class={ (TAG) " text-loss" } { "destroyed" }
+                span class={ <TAG> " text-loss" } { "destroyed" }
             }
             // A value of zero is hidden. It means the item has no price or isn't counted.
             span class="text-right font-mono text-ink-strong" {
@@ -330,10 +330,10 @@ fn attacker_row(cx: &App, attacker: &Attacker, damage_taken: u64, top: bool) -> 
                         )
                     }
                     @if attacker.final_blow {
-                        span class={ (TAG) " shrink-0 text-accent" } { "final blow" }
+                        span class={ <TAG> " shrink-0 text-accent" } { "final blow" }
                     }
                     @if top && attacker.damage_done > 0 {
-                        span class={ (TAG) " shrink-0 text-accent" } { "top dmg" }
+                        span class={ <TAG> " shrink-0 text-accent" } { "top dmg" }
                     }
                 }
                 @affiliations(party)

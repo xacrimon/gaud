@@ -62,7 +62,7 @@ fn render(cx: &App, found: &[Told], asked: &Scrolled, older: Option<u64>) -> Htm
             Some("from the rulesets you subscribe to, newest first"),
             scroller.as_ref().map(Html::by_ref),
         )
-        form class="border-b border-line px-4 py-3" action=(addresses::ALERTS) {
+        form class="border-b border-line px-4 py-3" action=<addresses::ALERTS> {
             @paging::period_row(period, &|since, until| link(since, until, ""))
         }
         @if found.is_empty() {
@@ -92,17 +92,17 @@ const LINK: &str = "text-ink-muted hover:text-accent";
 fn row(cx: &App, told: &Told) -> Html {
     html!(cx,
         tr class="border-b border-line-soft" {
-            td class={ (CELL) " text-ink-muted md:whitespace-nowrap" } { (fmt::timestamp(told.at)) }
+            td class={ <CELL> " text-ink-muted md:whitespace-nowrap" } { (fmt::timestamp(told.at)) }
             // `w-full` makes this cell take the remaining width.
-            td class={ (CELL) " w-full wrap-anywhere text-ink-strong" } {
+            td class={ <CELL> " w-full wrap-anywhere text-ink-strong" } {
                 (told.text)
                 span class="block text-ink-muted" { (told.ruleset) ": " (told.rule) }
             }
             td class="px-4 py-1.5 text-right font-mono text-xs whitespace-nowrap" {
-                a class=(LINK) href=(told.about) { (source_name(told.source)) }
+                a class=<LINK> href=(told.about) { (source_name(told.source)) }
                 " "
                 @if told.source == Source::Map {
-                    a class={ (LINK) " ml-2" } href=(addresses::history_of(told.system_id)) { "history" }
+                    a class={ <LINK> " ml-2" } href=(addresses::history_of(told.system_id)) { "history" }
                 }
             }
         }

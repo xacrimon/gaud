@@ -69,18 +69,18 @@ fn result_list<'a>(cx: &'a App, search: &'a Search) -> Html<'a> {
     let valid = |c: char| c.is_ascii_alphanumeric() || " -'.".contains(c);
     if !query.chars().all(valid) {
         return html!(cx,
-            div class={ (FRAME) " px-2.5 py-1.5 text-ink-muted" } {
+            div class={ <FRAME> " px-2.5 py-1.5 text-ink-muted" } {
                 "Names only contain letters, digits, spaces and - ' ."
             }
         );
     }
 
     if search.items.is_empty() {
-        return html!(cx, div class={ (FRAME) " px-2.5 py-1.5 text-ink-muted" } { "No matches." });
+        return html!(cx, div class={ <FRAME> " px-2.5 py-1.5 text-ink-muted" } { "No matches." });
     }
 
     html!(cx,
-        ul class=(FRAME) {
+        ul class=<FRAME> {
             @for (index, item) in search.items.iter().enumerate() {
                 li class="border-b border-line-soft last:border-0" {
                     // Enter opens the active row. It starts as the first one, and the script

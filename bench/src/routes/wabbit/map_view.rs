@@ -154,7 +154,7 @@ fn in_local(cx: &App, system_id: u64, local: &Local) -> Html {
 #[component]
 fn render(cx: &App, script_url: &str) -> Html {
     html!(cx,
-        section class="relative min-h-128 flex-1 overflow-hidden" id="live-map" data-config=(CONFIG) {
+        section class="relative min-h-128 flex-1 overflow-hidden" id="live-map" data-config=<CONFIG> {
             canvas class="absolute inset-0 size-full cursor-grab touch-none active:cursor-grabbing"
                 data-stars {}
             // The names are drawn on a separate canvas on top of the map.
@@ -167,7 +167,7 @@ fn render(cx: &App, script_url: &str) -> Html {
                 @measures()
                 @lit_fields()
             }
-            p class={ (PANEL) " absolute top-1/2 left-1/2 -translate-1/2 px-3 py-2 text-ink-strong" }
+            p class={ <PANEL> " absolute top-1/2 left-1/2 -translate-1/2 px-3 py-2 text-ink-strong" }
                 data-message { "loading the map" }
         }
         script type="module" src=(script_url) {}
@@ -180,7 +180,7 @@ fn finder(cx: &App) -> Html {
     html!(cx,
         div class="relative z-10 w-full" {
             input class={
-                    (PANEL) " h-8 w-full px-3 text-ink-strong placeholder:text-ink-muted \
+                    <PANEL> " h-8 w-full px-3 text-ink-strong placeholder:text-ink-muted \
                     focus:border-accent focus:outline-none"
                 }
                 type="text"
@@ -218,7 +218,7 @@ fn finder(cx: &App) -> Html {
 #[component]
 fn legend(cx: &App) -> Html {
     html!(cx,
-        div class={ (PANEL) " w-full" } {
+        div class={ <PANEL> " w-full" } {
             @layer(Layer::Cynos) {
                 @row(FIELDS, "cyno fields", true) { @marks::cyno_field() }
                 @row(GENERATORS, "cyno generators", false) { @marks::cyno_generator() }
@@ -237,9 +237,9 @@ fn legend(cx: &App) -> Html {
 #[component]
 fn measures(cx: &App) -> Html {
     html!(cx,
-        div class={ (PANEL) " w-full px-3 py-2" } {
+        div class={ <PANEL> " w-full px-3 py-2" } {
             label class="mb-1.5 flex justify-between gap-3" for="measure" {
-                span class=(LABEL) { "color systems by" }
+                span class=<LABEL> { "color systems by" }
                 span class="text-ink-muted data-old:text-loss" data-measured {}
             }
             select class="h-7 w-full border border-line-strong bg-bg px-1.5 text-ink-strong \
@@ -268,7 +268,7 @@ fn layer(cx: &App, layer: Layer, rows: Html) -> Html {
     html!(cx,
         div class="border-b border-line px-3 py-2 last:border-0" {
             div class="mb-1 flex justify-between gap-3" {
-                span class=(LABEL) { (layer.name()) }
+                span class=<LABEL> { (layer.name()) }
                 span class="text-ink-muted data-old:text-loss" data-age=(layer.name()) { "no data yet" }
             }
             (rows)
@@ -297,8 +297,8 @@ fn row(cx: &App, overlay: &str, name: &str, shown: bool, swatch: Html) -> Html {
 #[component]
 fn lit_fields(cx: &App) -> Html {
     html!(cx,
-        div class={ (PANEL) " flex min-h-0 w-full flex-col max-md:hidden" } hidden data-lit {
-            div class={ "border-b border-line px-3 py-2 " (LABEL) } { "lit fields" }
+        div class={ <PANEL> " flex min-h-0 w-full flex-col max-md:hidden" } hidden data-lit {
+            div class={ "border-b border-line px-3 py-2 " <LABEL> } { "lit fields" }
             ul class="min-h-0 overflow-y-auto py-1" {}
             template {
                 li {
@@ -321,7 +321,7 @@ fn lit_fields(cx: &App) -> Html {
 fn card(cx: &App) -> Html {
     html!(cx,
         div class={
-                (PANEL) " group pointer-events-none absolute top-0 left-0 z-10 px-3 py-2 \
+                <PANEL> " group pointer-events-none absolute top-0 left-0 z-10 px-3 py-2 \
                 whitespace-nowrap data-chosen:pointer-events-auto"
             }
             hidden

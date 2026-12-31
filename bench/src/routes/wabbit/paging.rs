@@ -53,7 +53,7 @@ pub fn link(path: &str, fields: &[(&str, &str)]) -> String {
 #[component]
 pub fn choice(cx: &App, text: &str, href: &str, chosen: bool, title: Option<&str>) -> Html {
     html!(cx,
-        a.(CHIP).(CHIP_CHOSEN)[chosen].(CHIP_CHOICE)[!chosen].text-center
+        a.<CHIP>.<CHIP_CHOSEN>[chosen].<CHIP_CHOICE>[!chosen].text-center
             href=(href)
             aria-current=[chosen.then_some("true")]
             aria-label=[title] { (text) }
@@ -108,14 +108,14 @@ pub fn period_row(cx: &App, asked: &Period, to: &(dyn Fn(&str, &str) -> String +
         div class="flex flex-wrap items-end gap-x-3 gap-y-2.5" {
             @for (name, title, value) in fields {
                 label class="flex flex-col gap-1" {
-                    span class=(LABEL) { (title) }
-                    input class={ (FIELD) " flex-none scheme-dark" }
+                    span class=<LABEL> { (title) }
+                    input class={ <FIELD> " flex-none scheme-dark" }
                         type="datetime-local"
                         name=(name)
                         value=(value);
                 }
             }
-            button class=(SUBMIT) type="submit" { "show" }
+            button class=<SUBMIT> type="submit" { "show" }
             div class="ml-auto flex flex-wrap gap-1" {
                 @choice("last hour", &to(&hour, ""), false, None)
                 @choice("today", &to(&today, ""), false, None)

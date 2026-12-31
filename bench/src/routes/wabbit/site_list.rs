@@ -135,7 +135,7 @@ fn render(cx: &App, shown: &Shown) -> Html {
         }
         @up(shown)
         @head(shown)
-        form class="flex flex-col gap-3 border-b border-line px-4 py-3" action=(addresses::SITES) {
+        form class="flex flex-col gap-3 border-b border-line px-4 py-3" action=<addresses::SITES> {
             @filter_fields::render(&asked.typed, &asked.mistakes, &[Source::Sites], true, "sites")
             @paging::period_row(&asked.scrolled.period, &|since, until| {
                 asked.link(addresses::SITES, &[("from", since), ("until", until)])
@@ -168,7 +168,7 @@ fn news(cx: &App, shown: &Shown) -> Html {
 #[component]
 fn characters(cx: &App, ours: &Ours, problem: Option<&str>) -> Html {
     html!(cx,
-        div id=(CHARACTERS) {
+        div id=<CHARACTERS> {
             @listing::problem(problem)
             @components::section_head("our characters", Some("each sees who is in its system"), None)
             @if !ours.idle.is_empty() {
@@ -191,7 +191,7 @@ fn send(cx: &App, idle: &[Named]) -> Html {
             false,
         ) {
             @listing::failure("Could not send that character.")
-            label class=(LABEL) for="traveller" { "send to pochven" }
+            label class=<LABEL> for="traveller" { "send to pochven" }
             div class="flex max-w-2xl flex-wrap gap-1.5" {
                 select class="h-[30px] border border-line-strong bg-bg px-2 font-mono text-xs"
                     id="traveller"
@@ -200,7 +200,7 @@ fn send(cx: &App, idle: &[Named]) -> Html {
                         option value=(character.id) { (character.name) }
                     }
                 }
-                button class=(SUBMIT) type="submit" { "send" }
+                button class=<SUBMIT> type="submit" { "send" }
             }
             p class="font-mono text-xs text-ink-muted" {
                 "The character docks in an NPC station, in a system where none of the others are if \
@@ -215,7 +215,7 @@ fn send(cx: &App, idle: &[Named]) -> Html {
 #[component]
 fn present(cx: &App, ours: &Ours) -> Html {
     html!(cx,
-        div id=(PRESENT) {
+        div id=<PRESENT> {
             @if ours.present.is_empty() {
                 @components::empty("None are in Pochven or on their way there.")
             } @else {
@@ -297,7 +297,7 @@ fn counted(number: u32, what: &str) -> String {
 #[component]
 fn up(cx: &App, shown: &Shown) -> Html {
     let Some(up) = &shown.up else {
-        return html!(cx, div id=(UP) {});
+        return html!(cx, div id=<UP> {});
     };
 
     let mut ordered: Vec<&Up> = up.iter().collect();
@@ -305,7 +305,7 @@ fn up(cx: &App, shown: &Shown) -> Html {
     let heading = format!("sites: {} up", fmt::number(up.len() as u64));
 
     html!(cx,
-        div id=(UP) {
+        div id=<UP> {
             @noted_head(&heading) { @checked(shown) }
             @if shown.heard.is_none() {
                 @components::empty("We haven't got the sites from EVE yet.")
@@ -330,7 +330,7 @@ fn up(cx: &App, shown: &Shown) -> Html {
 fn noted_head(cx: &App, heading: &str, note: Html) -> Html {
     html!(cx,
         header class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2" {
-            h2 class=(HEADING) { (heading) }
+            h2 class=<HEADING> { (heading) }
             span class="font-mono text-xs text-ink-muted" { (note) }
         }
     )
@@ -382,7 +382,7 @@ fn up_row(cx: &App, one: &Up, shown: &Shown) -> Html {
 #[component]
 fn head(cx: &App, shown: &Shown) -> Html {
     html!(cx,
-        div id=(HEAD) {
+        div id=<HEAD> {
             @components::section_head(
                 "history",
                 Some("newest first, times can be some minutes late"),
@@ -415,7 +415,7 @@ fn changes(cx: &App, shown: &Shown) -> Html {
     };
 
     html!(cx,
-        div id=(CHANGES) {
+        div id=<CHANGES> {
             @if shown.changes.is_empty() {
                 @components::empty(nothing)
             } @else {
@@ -443,10 +443,10 @@ fn change_row(cx: &App, change: &SiteChange, shown: &Shown) -> Html {
 
     html!(cx,
         tr class="border-b border-line-soft" {
-            td class={ (CELL) " text-ink-muted md:whitespace-nowrap" } { (fmt::timestamp(change.at)) }
-            td class={ (CELL) " md:whitespace-nowrap" } { @system(&change.system, &shown.asked) }
+            td class={ <CELL> " text-ink-muted md:whitespace-nowrap" } { (fmt::timestamp(change.at)) }
+            td class={ <CELL> " md:whitespace-nowrap" } { @system(&change.system, &shown.asked) }
             // `w-full` makes this cell take the remaining width.
-            td class={ (CELL) " w-full text-ink-muted" } {
+            td class={ <CELL> " w-full text-ink-muted" } {
                 @site(&change.site)
                 " "
                 span class=(if change.appeared { "text-kill" } else { "text-loss" }) {

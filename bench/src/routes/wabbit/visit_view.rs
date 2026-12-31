@@ -322,7 +322,7 @@ pub fn render(
 #[component]
 pub fn panel(cx: &App, heading: &str, note: Html, actions: Option<Html>, content: Html) -> Html {
     html!(cx,
-        div id=(THERE) {
+        div id=<THERE> {
             @components::section_head_with(heading, Some(note.by_ref()), actions.as_ref().map(Html::by_ref))
             (content)
         }
@@ -374,7 +374,7 @@ fn head(cx: &App, history: &History) -> Html {
     let pager = pager(cx, history);
 
     html!(cx,
-        div id=(HEAD) {
+        div id=<HEAD> {
             @components::section_head(
                 "visits",
                 Some("most recent departure first"),
@@ -421,7 +421,7 @@ fn listed(cx: &App, history: &History, rows: &[Row<'_>]) -> Html {
     let pager = pager(cx, history);
 
     html!(cx,
-        div id=(VISITS) {
+        div id=<VISITS> {
             @if rows.is_empty() && history.breaks.is_empty() {
                 @components::empty(nobody)
             } @else {
@@ -446,7 +446,7 @@ pub fn visit_table(
             thead class="max-md:hidden" {
                 tr class="border-b border-line" {
                     @for one in HEADINGS {
-                        th class={ "px-4 py-1.5 text-left " (LABEL) } { (one) }
+                        th class={ "px-4 py-1.5 text-left " <LABEL> } { (one) }
                     }
                 }
             }
@@ -482,7 +482,7 @@ fn by_day(cx: &App, rows: &[Row<'_>], breaks: &[Break], watched: &Watched, now: 
             // The day is a heading above its first entry, except for today.
             @if day(*at) != day(now) && (index == 0 || day(timed[index - 1].0) != day(*at)) {
                 tr class="border-b border-line-soft bg-surface" {
-                    td class={ (listing::CELL) " text-ink-muted max-md:block" } colspan=(HEADINGS.len()) {
+                    td class={ <listing::CELL> " text-ink-muted max-md:block" } colspan=(HEADINGS.len()) {
                         (fmt::date(*at))
                     }
                 }
@@ -506,9 +506,9 @@ fn pause(cx: &App, one: &Break) -> Html {
     let after = if lasted < 60 { "" } else { "after " };
 
     html!(cx,
-        tr class={ (ROW) " bg-surface" } {
-            td.(CELL).(TIME) { (fmt::time_of_day(one.ended_at)) }
-            td class={ (CELL) " text-ink-muted" } colspan=(HEADINGS.len() - 1) {
+        tr class={ <ROW> " bg-surface" } {
+            td.<CELL>.<TIME> { (fmt::time_of_day(one.ended_at)) }
+            td class={ <CELL> " text-ink-muted" } colspan=(HEADINGS.len() - 1) {
                 "watched again " (after) (stay(lasted, true))
             }
         }
@@ -520,19 +520,19 @@ fn visit(cx: &App, row: &Row<'_>, watched: &Watched) -> Html {
     let visit = row.visit;
 
     html!(cx,
-        tr class=(ROW) {
-            td.(CELL).(TIME) { (fmt::time_of_day(visit.left_at.unwrap_or(visit.arrived_at))) }
-            td class={ (CELL) " md:w-3/10" } {
+        tr class=<ROW> {
+            td.<CELL>.<TIME> { (fmt::time_of_day(visit.left_at.unwrap_or(visit.arrived_at))) }
+            td class={ <CELL> " md:w-3/10" } {
                 @pilot(&visit.pilot)
                 div class="text-ink-muted" { (row.about) }
             }
-            td class={ (CELL) " md:w-3/10 max-md:col-start-2" } {
+            td class={ <CELL> " md:w-3/10 max-md:col-start-2" } {
                 @moved(How::Came(visit.came), row.came.as_deref())
             }
-            td class={ (CELL) " whitespace-nowrap text-ink-muted max-md:hidden" } {
+            td class={ <CELL> " whitespace-nowrap text-ink-muted max-md:hidden" } {
                 (watched.stay(visit))
             }
-            td class={ (CELL) " md:w-3/10 max-md:col-start-2" } {
+            td class={ <CELL> " md:w-3/10 max-md:col-start-2" } {
                 @match visit.went {
                     None => span class="text-kill" { "still there" }
                     Some(went) => { @moved(How::Went(went), row.went.as_deref()) }

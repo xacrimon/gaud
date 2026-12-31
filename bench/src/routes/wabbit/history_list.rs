@@ -73,7 +73,7 @@ fn render(cx: &App, asked: &Asked, changes: &[Change], older: Option<&str>) -> H
 
     html!(cx,
         @components::section_head("history", Some("newest first"), scroller.as_ref().map(Html::by_ref))
-        form class="flex flex-col gap-3 border-b border-line px-4 py-3" action=(addresses::HISTORY) {
+        form class="flex flex-col gap-3 border-b border-line px-4 py-3" action=<addresses::HISTORY> {
             @filter_fields::render(&asked.typed, &asked.mistakes, &[Source::Map], true, "history")
             @paging::period_row(&asked.scrolled.period, &|since, until| {
                 asked.link(addresses::HISTORY, &[("from", since), ("until", until)])
@@ -103,10 +103,10 @@ fn row(cx: &App, change: &Change, asked: &Asked) -> Html {
 
     html!(cx,
         tr class="border-b border-line-soft" {
-            td class={ (CELL) " text-ink-muted md:whitespace-nowrap" } { (fmt::timestamp(change.at)) }
-            td class={ (CELL) " md:whitespace-nowrap" } { @system(&change.system, asked) }
+            td class={ <CELL> " text-ink-muted md:whitespace-nowrap" } { (fmt::timestamp(change.at)) }
+            td class={ <CELL> " md:whitespace-nowrap" } { @system(&change.system, asked) }
             // `w-full` makes this cell take the remaining width.
-            td class={ (CELL) " w-full" } {
+            td class={ <CELL> " w-full" } {
                 div class="flex items-center gap-2.5" {
                     // If the level dropped to 0, we show a faded mark of the previous level.
                     span."flex size-4 shrink-0 items-center justify-center".opacity-35[change.now == 0] {

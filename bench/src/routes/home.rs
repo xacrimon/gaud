@@ -34,15 +34,15 @@ fn post_form(cx: &App) -> Html {
             template data-failure {
                 @notice(false, "Could not queue that killmail. Try again shortly.")
             }
-            label class=(LABEL) for="post-killmail-url" { "ESI killmail URL" }
+            label class=<LABEL> for="post-killmail-url" { "ESI killmail URL" }
             div class="flex gap-1.5" {
-                input class=(FIELD)
+                input class=<FIELD>
                     id="post-killmail-url"
                     type="text"
                     name="url"
                     placeholder="https://esi.evetech.net/killmails/..."
                     required;
-                button class=(SUBMIT) type="submit" { "queue" }
+                button class=<SUBMIT> type="submit" { "queue" }
             }
             div id="post-killmail-result" {}
         }

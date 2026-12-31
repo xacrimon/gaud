@@ -158,9 +158,9 @@ fn webhook_form(cx: &App) -> Html {
     html!(cx,
         @listing::posting(addresses::WEBHOOKS, "#wabbit-webhooks", Some(listing::ADDING), &[422, 502], true) {
             @listing::failure("Could not add that webhook.")
-            label class=(LABEL) for="webhook-name" { "name and link of a webhook" }
+            label class=<LABEL> for="webhook-name" { "name and link of a webhook" }
             div class="flex max-w-3xl flex-wrap gap-1.5" {
-                input class={ (FIELD) " max-w-40 basis-32" }
+                input class={ <FIELD> " max-w-40 basis-32" }
                     id="webhook-name"
                     type="text"
                     name="name"
@@ -169,7 +169,7 @@ fn webhook_form(cx: &App) -> Html {
                     pattern=r".*\S.*"
                     autocomplete="off"
                     required;
-                input class={ (FIELD) " basis-64" }
+                input class={ <FIELD> " basis-64" }
                     type="text"
                     name="url"
                     aria-label="link of the webhook"
@@ -177,7 +177,7 @@ fn webhook_form(cx: &App) -> Html {
                     maxlength=(MAX_URL)
                     autocomplete="off"
                     required;
-                button class=(SUBMIT) type="submit" { "add" }
+                button class=<SUBMIT> type="submit" { "add" }
             }
         }
     )

@@ -128,11 +128,11 @@ fn account(cx: &App, viewer: &Viewer) -> Html {
             @card(viewer)
             div class="border-t border-line" {
                 @if viewer.wabbit_role.is_some() {
-                    a class=(MENU_ITEM) href="/wabbit" { "wabbit" }
+                    a class=<MENU_ITEM> href="/wabbit" { "wabbit" }
                 }
-                a class=(MENU_ITEM) href="/preferences" { "preferences" }
+                a class=<MENU_ITEM> href="/preferences" { "preferences" }
                 form method="post" action="/logout" {
-                    button class={ (MENU_ITEM) " text-left" } type="submit" { "log out" }
+                    button class={ <MENU_ITEM> " text-left" } type="submit" { "log out" }
                 }
             }
         }

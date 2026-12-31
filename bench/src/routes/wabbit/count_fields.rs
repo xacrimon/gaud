@@ -66,7 +66,7 @@ pub fn render(cx: &App, typed: &TypedCount, mistakes: &Mistakes, id: &str) -> Ht
                 @number(id, mistakes, "pilots_counted", &typed.pilots_counted, "not counted", "w-32")
             }
             @filter_fields::labelled(&format!("{id}-of"), "that", mistakes.get("of"), false) {
-                select class={ (FIELD) " flex-none" } id={ (id) "-of" } name="of" {
+                select class={ <FIELD> " flex-none" } id={ (id) "-of" } name="of" {
                     @for (one, value, text) in OF {
                         option value=(value) selected[one == typed.of] { (text) }
                     }
@@ -76,7 +76,7 @@ pub fn render(cx: &App, typed: &TypedCount, mistakes: &Mistakes, id: &str) -> Ht
                 @number(id, mistakes, "minutes", &typed.minutes, "2", "w-20")
             }
             @filter_fields::labelled(&format!("{id}-together"), "counting", mistakes.get("together"), false) {
-                select class={ (FIELD) " flex-none" } id={ (id) "-together" } name="together" {
+                select class={ <FIELD> " flex-none" } id={ (id) "-together" } name="together" {
                     @for (one, value, text) in TOGETHER {
                         option value=(value) selected[one == typed.together] { (text) }
                     }
@@ -97,7 +97,7 @@ fn number(
     width: &str,
 ) -> Html {
     html!(cx,
-        input.(FIELD).flex-none.(width)
+        input.<FIELD>.flex-none.(width)
             id={ (id) "-" (name) }
             type="text"
             inputmode="numeric"

@@ -116,7 +116,7 @@ fn field(
 
     html!(cx,
         @labelled(&id, title, mistake, true) {
-            textarea class={ (FIELD) " h-auto flex-none resize-y py-1.5" }
+            textarea class={ <FIELD> " h-auto flex-none resize-y py-1.5" }
                 id=(id)
                 name=(name)
                 rows=1
@@ -135,7 +135,7 @@ fn kinds(cx: &App, typed: &Typed, sources: &[Source]) -> Html {
         div class="flex flex-col gap-1.5" {
             @for source in Source::EVERY.into_iter().filter(|source| sources.contains(source)) {
                 div class="flex flex-wrap items-baseline gap-x-4 gap-y-1" {
-                    span class={ (LABEL) " w-16" } {
+                    span class={ <LABEL> " w-16" } {
                         @if sources.len() > 1 { (source.place()) } @else { "what" }
                     }
                     @for kind in Kind::EVERY.into_iter().filter(|kind| kind.source() == source) {
@@ -174,7 +174,7 @@ pub fn labelled(
 ) -> Html {
     html!(cx,
         div class=(if grows { "flex min-w-48 flex-1 flex-col gap-1" } else { "flex flex-col gap-1" }) {
-            label class=(LABEL) for=(id) { (title) }
+            label class=<LABEL> for=(id) { (title) }
             (control)
             @if let Some(mistake) = mistake {
                 p class="font-mono text-xs text-loss" { (mistake) }

@@ -81,7 +81,7 @@ fn bar(cx: &App, current: &str, subscriptions: &[bool]) -> Html {
 
     html!(cx,
         header class="flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-line px-4 py-2" {
-            h2 class=(HEADING) { "wabbit" }
+            h2 class=<HEADING> { "wabbit" }
             nav class="flex flex-wrap gap-x-4 font-mono text-xs" {
                 @for (name, href) in pages.clone() {
                     a class="text-ink-strong hover:text-accent aria-[current]:text-accent"
