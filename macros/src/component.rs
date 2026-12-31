@@ -184,7 +184,8 @@ pub fn expand(function: ItemFn) -> Result<TokenStream> {
 }
 
 /// Gives every lifetime that was left out the lifetime of the scope, and
-/// does the same for an `Html` or `LazyText` that was written without one.
+/// does the same for an `Html`, `LazyText` or `Node` that was written
+/// without one.
 struct Elided<'a>(&'a Lifetime);
 
 impl VisitMut for Elided<'_> {
@@ -202,7 +203,9 @@ impl VisitMut for Elided<'_> {
     fn visit_type_path_mut(&mut self, path: &mut syn::TypePath) {
         if path.qself.is_none()
             && let Some(last) = path.path.segments.last_mut()
-            && (last.ident == "Html" || last.ident == "LazyText")
+            && ["Html", "LazyText", "Node"]
+                .iter()
+                .any(|name| last.ident == name)
             && last.arguments.is_none()
         {
             let lifetime = self.0;

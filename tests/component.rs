@@ -1,4 +1,4 @@
-use gaud::{Buffer, Context, Html, Render, Scope, component, html, html_to};
+use gaud::{Buffer, Context, Html, Node, Render, Scope, component, html, html_to};
 use std::fmt::Display;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -428,5 +428,27 @@ fn markup_is_taken_by_reference() {
         "<section><h2>a</h2><small><i>new</i></small><p>text</p></section>\
          <section><h2>b</h2><small><i>new</i></small><p>text</p>!</section>\
          <ul><li>end</li></ul><ul></ul>",
+    );
+}
+
+#[test]
+fn a_node_is_text_or_markup() {
+    #[component]
+    fn row(cx: &Scope, name: Node, cells: &[Node]) -> Html {
+        html!(cx, tr { th { (name) } @for cell in cells { td { (cell) } } })
+    }
+
+    let cx = &Scope::new();
+    let link = html!(cx, a href="/x" { "x" });
+    let name = String::from("a & b");
+    let page = html!(cx,
+        @let name = &name;
+        @row(name, &[&7, &"text", &link, &html!(cx, b { (name) })])
+        @row(&link, &[])
+    );
+    assert_eq!(
+        page.render(),
+        "<tr><th>a &amp; b</th><td>7</td><td>text</td><td><a href=\"/x\">x</a></td>\
+         <td><b>a &amp; b</b></td></tr><tr><th><a href=\"/x\">x</a></th></tr>",
     );
 }

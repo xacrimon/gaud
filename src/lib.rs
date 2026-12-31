@@ -125,7 +125,7 @@ pub use gaud_macros::html_to;
 /// used right away, and not in the statements of a component.
 pub use gaud_macros::text;
 pub use html::Html;
-pub use render::{Fixed, Integer, LazyText, Padded, Raw, Render, Text};
+pub use render::{Fixed, Integer, LazyText, Node, Padded, Raw, Render, Text};
 pub use scope::Scope;
 
 /// What components are handed, which an application defines to carry its

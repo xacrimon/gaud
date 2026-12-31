@@ -34,6 +34,30 @@ pub trait Render {
     }
 }
 
+/// Anything that can be put into a template, for a component that takes
+/// text from some of its callers and markup from others.
+///
+/// ```
+/// use gaud::{Html, Node, Scope, component, html};
+///
+/// #[component]
+/// fn head(cx: &Scope, title: &str, note: Option<Node>) -> Html {
+///     html!(cx, h2 { (title) @if let Some(note) = note { " " small { (note) } } })
+/// }
+///
+/// let cx = &Scope::new();
+/// let link = html!(cx, a href="/new" { "new" });
+/// let page = html!(cx, @head("Kills", Some(&"today")) @head("Losses", Some(&link)));
+/// assert_eq!(
+///     page.render(),
+///     "<h2>Kills <small>today</small></h2><h2>Losses <small><a href=\"/new\">new</a></small></h2>",
+/// );
+/// ```
+///
+/// It's a reference, so what's passed has a `&` in front of it, and a list
+/// of them is a `&[Node]`.
+pub type Node<'a> = &'a (dyn Render + Sync + 'a);
+
 /// Marks a [`Render`] type that only writes escaped text, never markup.
 ///
 /// Attribute values have to implement this (or `Display`), which is what
