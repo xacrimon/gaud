@@ -452,3 +452,15 @@ fn a_node_is_text_or_markup() {
          <td><b>a &amp; b</b></td></tr><tr><th><a href=\"/x\">x</a></th></tr>",
     );
 }
+
+#[test]
+fn a_component_with_only_a_block_needs_no_parentheses() {
+    #[component]
+    fn list(cx: &Scope, items: &Html) -> Html {
+        html!(cx, ul { (items) })
+    }
+
+    let cx = &Scope::new();
+    let page = html!(cx, @list { li { "a" } } @list {});
+    assert_eq!(page.render(), "<ul><li>a</li></ul><ul></ul>");
+}

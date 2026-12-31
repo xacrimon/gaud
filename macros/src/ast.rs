@@ -365,15 +365,19 @@ impl Parse for Call {
             Some(method) => (Some(quote!(#first #(. #names)*)), Path::from(method)),
             None => (None, first),
         };
-        if !input.peek(token::Paren) {
+        // A component that only takes a block can leave the `()` out.
+        let (args, span) = if input.peek(token::Paren) {
+            let content;
+            let paren = parenthesized!(content in input);
+            let args = content.parse_terminated(Expr::parse, Token![,])?;
+            (args, start.join(paren.span.close()).unwrap_or(start))
+        } else if input.peek(token::Brace) {
+            (Punctuated::new(), start)
+        } else {
             let message = "expected the arguments of a component, like `card(..)`. \
                            Anything else that returns an `Html` is written `(f(..))`";
             return Err(input.error(message));
-        }
-        let content;
-        let paren = parenthesized!(content in input);
-        let args = content.parse_terminated(Expr::parse, Token![,])?;
-        let span = start.join(paren.span.close()).unwrap_or(start);
+        };
 
         let children = if input.peek(token::Brace) {
             Some(block(input, Context::Node)?)

@@ -68,7 +68,8 @@ pub use buffer::Buffer;
 /// A template renders it in place with `@card("..") { .. }`. The context is
 /// passed along for it, and the block is the last argument, which can also
 /// be given like any other or left out. A last parameter that's an
-/// `Option` gets the block as `Some`.
+/// `Option` gets the block as `Some`. A component that takes nothing but
+/// the block is written `@card { .. }`.
 ///
 /// A component that takes markup as a `&Html` can be handed one that's used
 /// elsewhere as well, as `@card("..", &body)`. An `Html` that's passed by
