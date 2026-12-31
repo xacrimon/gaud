@@ -115,27 +115,26 @@ pub trait Integer: Copy {
     fn __gaud_split(self) -> (bool, u64);
 }
 
-/// Text that's put together when it's rendered, which is what
-/// [`text!`](crate::text) returns.
+/// Text that's put together when it's rendered, which is what a component
+/// takes to be handed a [`text!`](crate::text).
+///
+/// It's a reference like [`Node`], so anything else that's text can be
+/// passed as well, with a `&` in front of it.
+pub type LazyText<'a> = &'a (dyn Text + Sync + 'a);
+
+/// What [`text!`](crate::text) makes, which a function returns as an
+/// `impl Text`.
 #[derive(Clone, Copy)]
-pub struct LazyText<'a> {
-    #[doc(hidden)]
-    pub __render: &'a (dyn Fn(&mut Buffer) + Send + Sync),
-}
+pub struct TextFn<F>(#[doc(hidden)] pub F);
 
-impl Render for LazyText<'_> {
+impl<F: Fn(&mut Buffer)> Render for TextFn<F> {
+    #[inline]
     fn render_to(&self, buf: &mut Buffer) {
-        (self.__render)(buf);
+        (self.0)(buf);
     }
 }
 
-impl Text for LazyText<'_> {}
-
-impl fmt::Debug for LazyText<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("LazyText").finish_non_exhaustive()
-    }
-}
+impl<F: Fn(&mut Buffer)> Text for TextFn<F> {}
 
 /// Wraps a string that's already HTML, so that it isn't escaped.
 ///

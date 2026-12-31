@@ -124,9 +124,24 @@ pub use gaud_macros::html_to;
 /// What it's made from is borrowed, so it lives as long as the block it's
 /// written in. That makes it something to write in a template, where it's
 /// used right away, and not in the statements of a component.
+///
+/// With `move` in front it owns what it's made from instead, so a function
+/// can return it. It's a [`TextFn`] then, which is named as an `impl Text`:
+///
+/// ```
+/// use gaud::{Scope, Text, html, text};
+///
+/// fn user(id: u32) -> impl Text {
+///     text!(move "/user/" (id))
+/// }
+///
+/// let cx = &Scope::new();
+/// let page = html!(cx, a href=(user(7)) { "Lyra" });
+/// assert_eq!(page.render(), "<a href=\"/user/7\">Lyra</a>");
+/// ```
 pub use gaud_macros::text;
 pub use html::Html;
-pub use render::{Fixed, Integer, LazyText, Node, Padded, Raw, Render, Text};
+pub use render::{Fixed, Integer, LazyText, Node, Padded, Raw, Render, Text, TextFn};
 pub use scope::Scope;
 
 /// What components are handed, which an application defines to carry its

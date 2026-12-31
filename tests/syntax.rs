@@ -335,3 +335,35 @@ fn text_is_put_together_when_it_is_rendered() {
     let greeting = text!("hi "(name));
     assert_eq!(rendered(greeting), "hi Bon Bon");
 }
+
+#[test]
+fn a_class_block_takes_an_if() {
+    const CHIP: &str = "chip";
+    let cx = &gaud::Scope::new();
+    for (chosen, class) in [(true, "chip on wide"), (false, "chip off wide")] {
+        let html = html!(cx, a class={ <CHIP> @if chosen { " on" } @else { " off" } " wide" } {});
+        assert_eq!(html.render(), format!("<a class=\"{class}\"></a>"));
+    }
+}
+
+#[test]
+fn text_with_move_can_be_returned() {
+    fn user(id: u32, tab: &str) -> impl gaud::Text + '_ {
+        text!(move "/user/" (id) "?tab=" (tab))
+    }
+
+    #[component]
+    fn link(cx: &Scope, href: LazyText, name: &str) -> Html {
+        html!(cx, a href=(href) { (name) })
+    }
+
+    let cx = &Scope::new();
+    let tab = "a&b";
+    let href = user(7, tab);
+    let page = html!(cx, a href=(user(7, tab)) { (href) } @link(&href, "Lyra"));
+    assert_eq!(
+        page.render(),
+        "<a href=\"/user/7?tab=a&amp;b\">/user/7?tab=a&amp;b</a>\
+         <a href=\"/user/7?tab=a&amp;b\">Lyra</a>",
+    );
+}

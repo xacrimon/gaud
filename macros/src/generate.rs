@@ -88,19 +88,20 @@ pub fn html_to(write: &Write) -> syn::Result<TokenStream> {
     }))
 }
 
-/// Returns an expression for a `LazyText` that renders `nodes`. The closure
-/// is borrowed and not moved, which is what makes the temporary it's in
-/// live as long as the `let` that the text is bound with.
+/// Returns an expression for the text of a `text!`. Without `move` it's a
+/// reference to a temporary, which lives as long as the `let` that the text
+/// is bound with.
 pub fn text(template: &TextTemplate) -> TokenStream {
     let imports = imports();
     let mut generator = Generator::default();
-    generator.nodes(&template.0, Context::Attribute);
+    generator.nodes(&template.nodes, Context::Attribute);
     let code = generator.finish();
-    quote! {
-        ::gaud::LazyText {
-            __render: &|__gaud_buf: &mut ::gaud::Buffer| { #imports #code },
-        }
+    if template.owned {
+        return quote! {
+            ::gaud::TextFn(move |__gaud_buf: &mut ::gaud::Buffer| { #imports #code })
+        };
     }
+    quote!(&::gaud::TextFn(|__gaud_buf: &mut ::gaud::Buffer| { #imports #code }))
 }
 
 /// Returns an expression for the closure that renders the template of an

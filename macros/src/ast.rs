@@ -148,11 +148,17 @@ pub struct Arm {
 }
 
 /// The input of `text!`, which is what an attribute value can be made of.
-pub struct TextTemplate(pub Vec<Node>);
+pub struct TextTemplate {
+    /// Whether it starts with `move`, which makes it own what it uses.
+    pub owned: bool,
+    pub nodes: Vec<Node>,
+}
 
 impl Parse for TextTemplate {
     fn parse(input: ParseStream) -> Result<Self> {
-        nodes(input, Context::Attribute).map(TextTemplate)
+        let owned = input.parse::<Option<Token![move]>>()?.is_some();
+        let nodes = nodes(input, Context::Attribute)?;
+        Ok(TextTemplate { owned, nodes })
     }
 }
 
