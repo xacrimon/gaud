@@ -1,4 +1,4 @@
-use gaud::{Buffer, Context, Html, Node, Render, Scope, component, html, html_to};
+use gaud::{Buffer, Context, Html, Node, Render, RenderExt, Scope, component, html, html_to};
 use std::fmt::Display;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -638,6 +638,18 @@ fn a_node_is_text_or_markup() {
         "<tr><th>a &amp; b</th><td>7</td><td>text</td><td><a href=\"/x\">x</a></td>\
          <td><b>a &amp; b</b></td></tr><tr><th><a href=\"/x\">x</a></th></tr>",
     );
+}
+
+#[test]
+fn a_node_and_a_str_render_to_a_string() {
+    let cx = &Scope::new();
+    let link = html!(cx, a { "x" });
+    let nodes: [Node; 3] = [&7, &"a & b", &link];
+    assert_eq!(
+        nodes.map(|node| node.render()),
+        ["7", "a &amp; b", "<a>x</a>"]
+    );
+    assert_eq!("a & b".render(), "a &amp; b");
 }
 
 #[test]

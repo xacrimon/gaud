@@ -1,4 +1,4 @@
-use crate::{Buffer, Render};
+use crate::{Buffer, Render, RenderExt};
 use alloc::boxed::Box;
 use alloc::string::String;
 use core::fmt;
@@ -184,7 +184,7 @@ impl<'a> Html<'a> {
 
     /// Renders this to a string.
     pub fn render(&self) -> String {
-        Render::render(self)
+        RenderExt::render(self)
     }
 
     /// Renders this into `buf` and drops it.

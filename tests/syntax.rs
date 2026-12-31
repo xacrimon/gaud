@@ -1,6 +1,6 @@
 use gaud::{
-    DOCTYPE, Escaped, Fixed, Html, LazyText, Padded, Raw, Render, Scope, component, escaped, html,
-    text,
+    DOCTYPE, Escaped, Fixed, Html, LazyText, Padded, Raw, Render, RenderExt, Scope, component,
+    escaped, html, text,
 };
 
 #[test]

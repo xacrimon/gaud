@@ -168,7 +168,9 @@ pub use gaud_macros::html_to;
 /// ```
 pub use gaud_macros::text;
 pub use html::Html;
-pub use render::{DOCTYPE, Fixed, Integer, LazyText, Node, Padded, Raw, Render, Text, TextFn};
+pub use render::{
+    DOCTYPE, Fixed, Integer, LazyText, Node, Padded, Raw, Render, RenderExt, Text, TextFn,
+};
 pub use scope::Scope;
 
 /// What components are handed, which an application defines to carry its

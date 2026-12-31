@@ -14,13 +14,6 @@ pub trait Render {
     /// Appends this value to `buf`.
     fn render_to(&self, buf: &mut Buffer);
 
-    /// Renders this value to a string.
-    fn render(&self) -> String {
-        let mut buf = Buffer::with_capacity(1024);
-        self.render_to(&mut buf);
-        buf.into_string()
-    }
-
     /// Appends `html` as it is and then this value.
     ///
     /// A template calls this for a splice that has markup in front of it.
@@ -33,6 +26,38 @@ pub trait Render {
         self.render_to(buf);
     }
 }
+
+/// Renders any [`Render`] value to a string.
+///
+/// An [`Html`](crate::Html) has its own `render`, so this only has to be
+/// imported for other types.
+///
+/// ```
+/// use gaud::{Buffer, Render, RenderExt};
+///
+/// struct Price(u32);
+///
+/// impl Render for Price {
+///     fn render_to(&self, buf: &mut Buffer) {
+///         self.0.render_to(buf);
+///         " ISK".render_to(buf);
+///     }
+/// }
+///
+/// assert_eq!(Price(5).render(), "5 ISK");
+/// ```
+// This isn't part of `Render`, as every type that's used as a `dyn Render`
+// would then get a copy of it, even if it's never called.
+pub trait RenderExt: Render {
+    /// Renders this value to a string.
+    fn render(&self) -> String {
+        let mut buf = Buffer::with_capacity(1024);
+        self.render_to(&mut buf);
+        buf.into_string()
+    }
+}
+
+impl<T: Render + ?Sized> RenderExt for T {}
 
 /// Anything that can be put into a template, for a component that takes
 /// text from some of its callers and markup from others.
