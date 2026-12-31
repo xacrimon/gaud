@@ -19,7 +19,7 @@ fn show<'a>(cx: &'a App, found: &'a System) -> Html<'a> {
         }
         @if let Some(region) = &system.region {
             @components::fact("Region") {
-                @components::entity_link(&format!("/region/{}", region.id), &region.name)
+                @components::entity_link(components::Link::to("/region/", region.id), &region.name)
             }
         }
     );

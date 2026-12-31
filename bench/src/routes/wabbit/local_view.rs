@@ -260,9 +260,9 @@ fn time(visit: &Visit) -> String {
 
     match visit.left_at {
         Some(left_at) if day(left_at) == day(visit.arrived_at) => {
-            fmt::time_of_day(visit.arrived_at)
+            fmt::time_of_day(visit.arrived_at).to_string()
         }
-        _ => fmt::timestamp(visit.arrived_at),
+        _ => fmt::timestamp(visit.arrived_at).to_string(),
     }
 }
 

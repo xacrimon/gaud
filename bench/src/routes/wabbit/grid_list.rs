@@ -170,7 +170,7 @@ fn before(cx: &App, shown: &Grids) -> Html {
                     @for watch in &shown.ended {
                         @listing::row(
                             link(cx, watch),
-                            &[html!(cx, (watch.ended_at.map(fmt::timestamp)))],
+                            &[html!(cx, @if let Some(at) = watch.ended_at { (fmt::timestamp(at)) })],
                             None,
                         )
                     }

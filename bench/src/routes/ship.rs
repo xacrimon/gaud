@@ -24,7 +24,7 @@ fn show<'a>(cx: &'a App, found: &'a Ship) -> Html<'a> {
     let facts = found.group.as_ref().map(|group| {
         html!(cx,
             @components::fact("Group") {
-                @components::entity_link(&format!("/group/{}", group.id), &group.name)
+                @components::entity_link(components::Link::to("/group/", group.id), &group.name)
             }
         )
     });

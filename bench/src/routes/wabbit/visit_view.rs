@@ -552,7 +552,7 @@ pub fn group(who: &Pilot) -> Option<&Named> {
 #[component]
 pub fn pilot(cx: &App, who: &Pilot) -> Html {
     html!(cx,
-        @components::entity_link(&format!("/character/{}", who.character.id), &who.character.name)
+        @components::entity_link(components::Link::to("/character/", who.character.id), &who.character.name)
         @if let Some(ticker) = &who.corporation_ticker {
             span class="text-ink-muted" { " [" (ticker) "]" }
         }

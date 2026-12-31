@@ -101,7 +101,7 @@ fn victim(cx: &App, killmail: &Killmail) -> Html {
             dl {
                 @components::detail("Ship") {
                     @if let Some(href) = &killmail.ship_href {
-                        @components::entity_link(href, &killmail.ship.name)
+                        @components::entity_link(components::Link::at(href), &killmail.ship.name)
                     } @else {
                         (killmail.ship.name)
                     }

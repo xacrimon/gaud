@@ -376,7 +376,7 @@ fn ranked_name(cx: &App, listed: &Listed, kind: Ranked) -> Html {
 
     html!(cx,
         @if listed.has_page {
-            @components::entity_link(&format!("/{path}/{}", listed.id), &listed.name)
+            @components::entity_link(components::Link::at(&format!("/{path}/{}", listed.id)), &listed.name)
         } @else {
             (listed.name)
         }
@@ -415,7 +415,7 @@ fn table(cx: &App, entries: &[Entry], grid: &str, sides: bool) -> Html {
 
 #[component]
 fn row(cx: &App, entry: &Entry, grid: &str, sides: bool) -> Html {
-    let href = format!("/kill/{}", entry.id);
+    let href = components::Link::to("/kill/", entry.id);
 
     html!(cx,
         div.(grid)."h-12 border-b border-line-soft".bg-loss-surface[entry.loss] {

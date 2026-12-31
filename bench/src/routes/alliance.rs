@@ -30,7 +30,7 @@ fn show<'a>(cx: &'a App, found: &'a Alliance) -> Html<'a> {
         @if let Some(executor_id) = found.executor_corporation_id {
             @components::fact("Executor corporation") {
                 @components::entity_link(
-                    &format!("/corporation/{executor_id}"),
+                    components::Link::to("/corporation/", executor_id),
                     &found.executor_name.clone().unwrap_or_else(|| format!("#{executor_id}")),
                 )
             }
