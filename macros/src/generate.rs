@@ -141,7 +141,7 @@ fn first_call(nodes: &[Node]) -> Option<Span> {
         Node::If(conditional) => first_call_in_if(conditional),
         Node::For(For { body, .. }) | Node::While(While { body, .. }) => first_call(&body.0),
         Node::Match(Match { arms, .. }) => arms.iter().find_map(|arm| first_call(&arm.body.0)),
-        Node::Doctype | Node::Text(_) | Node::Splice(_) | Node::Const(_) | Node::Let(_) => None,
+        Node::Text(_) | Node::Splice(_) | Node::Const(_) | Node::Let(_) => None,
     })
 }
 
@@ -329,7 +329,6 @@ impl Generator {
 
     fn node(&mut self, node: &Node, context: Context) {
         match node {
-            Node::Doctype => self.html("<!DOCTYPE html>"),
             Node::Text(text) => self.text(text),
             Node::Const(path) => self.constant(path),
             Node::Splice(expr) => {

@@ -34,8 +34,6 @@ pub struct Write {
 }
 
 pub enum Node {
-    /// `!DOCTYPE`
-    Doctype,
     /// `"text"`
     Text(String),
     /// `(expr)`
@@ -217,13 +215,6 @@ fn node(input: ParseStream, context: Context) -> Result<Node> {
     } else if input.peek(Token![@]) {
         input.parse::<Token![@]>()?;
         control(input, context)
-    } else if in_node && input.peek(Token![!]) {
-        input.parse::<Token![!]>()?;
-        let doctype = input.call(Ident::parse_any)?;
-        if doctype != "DOCTYPE" {
-            return Err(Error::new(doctype.span(), "expected `DOCTYPE` after `!`"));
-        }
-        Ok(Node::Doctype)
     } else if in_node && (peek_name(input) || input.peek(Token![.]) || input.peek(Token![#])) {
         input.parse().map(Node::Element)
     } else if in_node {

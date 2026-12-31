@@ -1,10 +1,10 @@
-use gaud::{Fixed, Html, LazyText, Padded, Raw, Render, Scope, component, html, text};
+use gaud::{DOCTYPE, Fixed, Html, LazyText, Padded, Raw, Render, Scope, component, html, text};
 
 #[test]
 fn elements_and_text() {
     let cx = &Scope::new();
     let page = html!(cx,
-        !DOCTYPE
+        (DOCTYPE)
         html {
             head { meta charset="utf-8"; title { "a < b" } }
             body { p { "one" " two" } br; my-widget {} }

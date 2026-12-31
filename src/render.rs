@@ -143,6 +143,9 @@ impl<F: Fn(&mut Buffer)> Text for TextFn<F> {}
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Raw<T>(pub T);
 
+/// The doctype of an HTML document, which a page starts with as `(DOCTYPE)`.
+pub const DOCTYPE: Raw<&str> = Raw("<!DOCTYPE html>");
+
 impl<T: AsRef<str>> Render for Raw<T> {
     fn render_to(&self, buf: &mut Buffer) {
         buf.push_unescaped(self.0.as_ref());

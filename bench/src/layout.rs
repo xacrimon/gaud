@@ -3,14 +3,14 @@
 use crate::components::{self, Icon};
 use crate::data::Viewer;
 use crate::{App, fmt};
-use gaud::{Html, component, html};
+use gaud::{DOCTYPE, Html, component, html};
 
 /// Renders a full HTML document, with the content in the page column unless
 /// `full_width` is set.
 #[component]
 pub fn document(cx: &App, page_title: &str, full_width: bool, content: &Html) -> Html {
     html!(cx,
-        !DOCTYPE
+        (DOCTYPE)
         html lang="en" {
             head {
                 meta charset="UTF-8";
