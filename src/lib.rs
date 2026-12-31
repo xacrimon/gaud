@@ -66,7 +66,8 @@ pub use buffer::Buffer;
 ///
 /// A template renders it in place with `@card("..") { .. }`. The context is
 /// passed along for it, and the block is the last argument, which can also
-/// be given like any other or left out. To get an `Html`, it's called like
+/// be given like any other or left out. A last parameter that's an
+/// `Option<Html>` gets the block as `Some`. To get an `Html`, it's called like
 /// the function it is, as `card(cx, "..", body)`.
 ///
 /// The statements of the body run when the component is called, and only
@@ -152,6 +153,30 @@ pub mod __private {
         #[inline]
         fn hand(&self) -> &Scope {
             self.scope()
+        }
+    }
+
+    /// What the `{ }` after a component can be passed as, which is its last
+    /// parameter.
+    #[diagnostic::on_unimplemented(
+        message = "the block after a component can't be passed as a `{Self}`",
+        note = "the block is the last argument of the component, so its last parameter has to be an `Html` or an `Option<Html>`"
+    )]
+    pub trait FromBlock<'a> {
+        fn from_block(html: Html<'a>) -> Self;
+    }
+
+    impl<'a> FromBlock<'a> for Html<'a> {
+        #[inline]
+        fn from_block(html: Html<'a>) -> Self {
+            html
+        }
+    }
+
+    impl<'a> FromBlock<'a> for Option<Html<'a>> {
+        #[inline]
+        fn from_block(html: Html<'a>) -> Self {
+            Some(html)
         }
     }
 

@@ -381,3 +381,22 @@ fn the_return_type_is_a_use_of_the_import() {
         "<hr>"
     );
 }
+
+#[test]
+fn a_block_fills_an_optional_last_parameter() {
+    #[component]
+    fn row(cx: &Scope, name: &str, action: Option<Html>) -> Html {
+        html!(cx, li { (name) @if let Some(action) = &action { " " (action) } })
+    }
+
+    let cx = &Scope::new();
+    let page = html!(cx,
+        @row("a") { button { "x" } }
+        @row("b", None)
+        @row("c", Some(html!(cx, i { "y" })))
+    );
+    assert_eq!(
+        page.render(),
+        "<li>a <button>x</button></li><li>b</li><li>c <i>y</i></li>",
+    );
+}
