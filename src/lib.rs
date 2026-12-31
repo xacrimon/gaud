@@ -50,6 +50,7 @@ mod render;
 mod scope;
 
 pub use buffer::Buffer;
+pub use constant::Escaped;
 /// Turns a function that returns an [`Html`] into a component.
 ///
 /// The first parameter is the context, which is a [`Scope`] or a type of
@@ -96,15 +97,31 @@ pub use buffer::Buffer;
 /// `__gaud_takes_a_block_name` that's missing, the component doesn't take the
 /// block it was given.
 pub use gaud_macros::component;
-/// Builds an [`Html`] from a template, as `html!(scope, ..)`.
+/// Escapes text when it's compiled, for a constant that templates put in with
+/// `<NAME>`.
 ///
-/// A `&str` constant is put in with `<NAME>` where a `(name)` could be. It's
-/// escaped like any other text, but that's done when the template is
-/// compiled, and it ends up as part of the markup around it:
+/// It takes strings and other constants like it, which are joined:
 ///
 /// ```
-/// # use gaud::html;
-/// const CELL: &str = "px-3 py-2";
+/// use gaud::{Escaped, escaped, html};
+///
+/// const CELL: Escaped = escaped!("px-3 [&>a]:underline");
+/// const LAST: Escaped = escaped!(<CELL> " text-right");
+///
+/// assert_eq!(
+///     html!(td class=<LAST> { "7" }).render(),
+///     "<td class=\"px-3 [&amp;&gt;a]:underline text-right\">7</td>",
+/// );
+/// ```
+pub use gaud_macros::escaped;
+/// Builds an [`Html`] from a template, as `html!(scope, ..)`.
+///
+/// An [`Escaped`] constant is put in with `<NAME>` where a `(name)` could be,
+/// and ends up as part of the markup around it when the template is compiled:
+///
+/// ```
+/// # use gaud::{Escaped, escaped, html};
+/// const CELL: Escaped = escaped!("px-3 py-2");
 /// let cell = html!(td class={ <CELL> " text-right" } { "7" });
 /// assert_eq!(cell.render(), "<td class=\"px-3 py-2 text-right\">7</td>");
 /// ```
@@ -193,7 +210,7 @@ impl<T: Context + ?Sized> Context for &T {
 
 #[doc(hidden)]
 pub mod __private {
-    pub use crate::constant::{Part, join, joined_len, joined_str};
+    pub use crate::constant::{escaped, escaped_str, join, joined_len, joined_str};
     pub use crate::html::{Record, Static, call};
     pub use crate::render::{Piece, Pieces};
     use crate::{Buffer, Context, Html, Render, Scope, Text};

@@ -146,6 +146,24 @@ fn place(expr: &syn::Expr) -> Option<&syn::Expr> {
     }
 }
 
+/// Returns an expression for the constant that an `escaped!` makes.
+pub fn escaped(template: &TextTemplate) -> syn::Result<TokenStream> {
+    let mut markup = Generator::default();
+    for node in &template.nodes {
+        match node {
+            Node::Text(text) => markup.text(text),
+            Node::Const(path) => markup.constant(path),
+            _ => {
+                let message = "an `escaped!` is put together when it's compiled, so it can only \
+                               have text and `<CONSTANT>`s in it";
+                return Err(syn::Error::new(Span::call_site(), message));
+            }
+        }
+    }
+    let html = markup.tail.expr();
+    Ok(quote!(::gaud::__private::escaped(#html)))
+}
+
 /// Returns an expression for the closure that renders the template of an
 /// `html!`, which is what a component gives as its template.
 pub fn template(fragment: &Fragment) -> syn::Result<TokenStream> {
@@ -274,7 +292,7 @@ struct Markup(Vec<Piece>);
 
 enum Piece {
     Html(String),
-    /// A `&str` constant, which is escaped when it's joined with the rest.
+    /// An `Escaped` constant.
     Const(syn::ExprPath),
 }
 
@@ -303,10 +321,10 @@ impl Markup {
         // The constants are only known to the compiler, so the pieces are
         // joined by functions that it runs.
         let parts = self.0.iter().map(|piece| match piece {
-            Piece::Html(html) => quote!(::gaud::__private::Part::Html(#html)),
-            Piece::Const(path) => {
-                quote_spanned!(path.span()=> ::gaud::__private::Part::Text(#path))
-            }
+            Piece::Html(html) => quote!(#html),
+            Piece::Const(path) => quote_spanned! {path.span()=>
+                ::gaud::__private::escaped_str(#path)
+            },
         });
         let parts = quote!(&[#(#parts),*]);
         // Every constant item costs the compiler some time, so this makes

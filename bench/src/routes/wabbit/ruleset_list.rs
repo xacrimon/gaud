@@ -162,7 +162,7 @@ fn webhook_row(cx: &App, one: &Webhook) -> Html {
             @listing::last {
                 @listing::action(
                     "remove",
-                    text!(<addresses::WEBHOOKS> "/" (one.id) "/remove"),
+                    text!((addresses::WEBHOOKS) "/" (one.id) "/remove"),
                     "wabbit-webhooks",
                     Some(text!(
                         "Remove the webhook " (one.name) "? Rulesets will stop posting to it."

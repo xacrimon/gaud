@@ -3,7 +3,7 @@
 use crate::components::{self, Icon};
 use crate::data::Viewer;
 use crate::{App, fmt};
-use gaud::{DOCTYPE, Html, component, html};
+use gaud::{DOCTYPE, Escaped, Html, component, escaped, html};
 
 /// Renders a full HTML document, with the content in the page column unless
 /// `full_width` is set.
@@ -99,8 +99,8 @@ fn header(cx: &App) -> Html {
     )
 }
 
-const MENU_ITEM: &str =
-    "block w-full px-3 py-2 text-ink-strong hover:bg-surface-alt hover:text-accent";
+const MENU_ITEM: Escaped =
+    escaped!("block w-full px-3 py-2 text-ink-strong hover:bg-surface-alt hover:text-accent");
 
 #[component]
 fn account(cx: &App, viewer: &Viewer) -> Html {

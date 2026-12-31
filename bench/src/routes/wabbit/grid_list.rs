@@ -12,7 +12,7 @@ pub fn show<'a>(cx: &'a App, shown: &'a Grids) -> Html<'a> {
             @components::section_head("grids") {
                 @components::note { "who comes and goes at a structure, seen by a character docked in it" }
             }
-            @frame::live(text!("/_" <addresses::GRIDS> "/live")) { @listed(shown) }
+            @frame::live(text!("/_" (addresses::GRIDS) "/live")) { @listed(shown) }
         }
     )
 }
@@ -37,7 +37,7 @@ pub fn ordered<'a>(cx: &'a App, shown: &'a Grids) -> Html<'a> {
 #[component]
 fn listed(cx: &App, shown: &Grids) -> Html {
     html!(cx,
-        div id=<ID> {
+        div id=(ID) {
             @listing::problem(shown.problem.as_deref())
             @watched(shown)
             @components::section_head("characters") {
@@ -55,7 +55,7 @@ fn listed(cx: &App, shown: &Grids) -> Html {
 #[component]
 fn watched(cx: &App, shown: &Grids) -> Html {
     html!(cx,
-        div id=<WATCHED> {
+        div id=(WATCHED) {
             @if shown.watched.is_empty() {
                 @components::empty("No grids are being watched.")
             } @else {
@@ -72,7 +72,7 @@ fn watched(cx: &App, shown: &Grids) -> Html {
 #[component]
 fn idle(cx: &App, shown: &Grids) -> Html {
     html!(cx,
-        div id=<IDLE> {
+        div id=(IDLE) {
             @if shown.idle.is_empty() {
                 @components::empty("No other characters are online.")
             } @else {
@@ -89,7 +89,7 @@ fn idle(cx: &App, shown: &Grids) -> Html {
 #[component]
 fn before(cx: &App, shown: &Grids) -> Html {
     html!(cx,
-        div id=<BEFORE> {
+        div id=(BEFORE) {
             @if !shown.ended.is_empty() {
                 @components::section_head("watched before") {}
                 @listing::table_of(&["structure", "until"]) {
@@ -166,7 +166,7 @@ fn why_not(cx: &App, one: &Ongoing) -> Html {
 fn travel(cx: &App, idle: &[Character]) -> Html {
     html!(cx,
         @listing::posting(
-            text!(<addresses::GRIDS> "/travel"),
+            text!((addresses::GRIDS) "/travel"),
             ID,
             Some(listing::ADDING),
             &[422],

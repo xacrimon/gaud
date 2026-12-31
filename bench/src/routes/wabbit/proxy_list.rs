@@ -76,7 +76,7 @@ fn row(cx: &App, one: &Added) -> Html {
             @listing::last {
                 @listing::action(
                     "remove",
-                    text!(<addresses::PROXIES> "/" (one.id) "/remove"),
+                    text!((addresses::PROXIES) "/" (one.id) "/remove"),
                     "skynet-proxies",
                     Some(text!("Remove the proxy " (one.shown) "?")),
                 )
@@ -126,7 +126,7 @@ fn list_row(cx: &App, one: &ProxyList) -> Html {
             @listing::last {
                 @listing::action(
                     "remove",
-                    text!(<addresses::PROXY_LISTS> "/" (one.id) "/remove"),
+                    text!((addresses::PROXY_LISTS) "/" (one.id) "/remove"),
                     "skynet-proxy-lists",
                     Some(text!("Remove " (one.url) " and all proxies from it?")),
                 )

@@ -13,7 +13,7 @@ pub fn show<'a>(cx: &'a App, shown: &'a Local) -> Html<'a> {
             @components::section_head("local") {
                 @components::note { "who is in the same systems as our characters" }
             }
-            @frame::live(text!("/_" <addresses::LOCAL> "/live")) { @listed(shown) }
+            @frame::live(text!("/_" (addresses::LOCAL) "/live")) { @listed(shown) }
         }
     )
 }
@@ -26,7 +26,7 @@ pub fn news<'a>(cx: &'a App, shown: &'a Local) -> Html<'a> {
 #[component]
 fn listed(cx: &App, shown: &Local) -> Html {
     html!(cx,
-        div id=<ID> {
+        div id=(ID) {
             @if shown.followed.is_empty() {
                 @components::empty("None of our characters are in a system right now.")
             } @else {

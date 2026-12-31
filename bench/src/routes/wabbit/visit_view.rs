@@ -7,7 +7,7 @@ use super::filters::Source;
 use super::{frame, listing, paging, reports};
 use crate::components::{self, LABEL};
 use crate::{App, fmt};
-use gaud::{Html, Text, component, html, text};
+use gaud::{Escaped, Html, Text, component, escaped, html, text};
 pub use shared::routes::wabbit::visit_view::*;
 use std::cmp::Reverse;
 
@@ -93,7 +93,7 @@ pub fn render(
 #[component]
 pub fn panel(cx: &App, heading: &str, note: &Html, actions: Option<&Html>, content: &Html) -> Html {
     html!(cx,
-        div id=<THERE> {
+        div id=(THERE) {
             @components::section_head(heading) {
                 @components::note { (note) }
                 @components::actions(actions)
@@ -129,7 +129,7 @@ fn head(cx: &App, history: &History) -> Html {
     let pager = pager(cx, history);
 
     html!(cx,
-        div id=<HEAD> {
+        div id=(HEAD) {
             @components::section_head("visits") {
                 @components::note { "most recent departure first" }
                 @components::actions(pager.as_ref())
@@ -175,7 +175,7 @@ fn listed(cx: &App, history: &History, rows: &[Row<'_>]) -> Html {
     let pager = pager(cx, history);
 
     html!(cx,
-        div id=<VISITS> {
+        div id=(VISITS) {
             @if rows.is_empty() && history.breaks.is_empty() {
                 @components::empty(nobody)
             } @else {
@@ -245,10 +245,11 @@ fn by_day(cx: &App, rows: &[Row<'_>], breaks: &[Break], watched: &Watched, now: 
     )
 }
 
-const ROW: &str =
-    "border-b border-line-soft max-md:grid max-md:grid-cols-[5.5rem_1fr] max-md:py-1.5";
-const CELL: &str = "px-4 py-1.5 text-left align-top font-mono text-xs max-md:py-0.5 max-md:pl-0";
-const TIME: &str = "whitespace-nowrap text-ink-muted max-md:pl-4";
+const ROW: Escaped =
+    escaped!("border-b border-line-soft max-md:grid max-md:grid-cols-[5.5rem_1fr] max-md:py-1.5");
+const CELL: Escaped =
+    escaped!("px-4 py-1.5 text-left align-top font-mono text-xs max-md:py-0.5 max-md:pl-0");
+const TIME: Escaped = escaped!("whitespace-nowrap text-ink-muted max-md:pl-4");
 
 #[component]
 fn pause(cx: &App, one: &Break) -> Html {

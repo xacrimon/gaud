@@ -43,7 +43,7 @@ fn render(cx: &App, asked: &Asked, changes: &[Change], older: Option<&str>) -> H
             @components::note { "newest first" }
             @components::actions(scroller.as_ref())
         }
-        form class="flex flex-col gap-3 border-b border-line px-4 py-3" action=<addresses::HISTORY> {
+        form class="flex flex-col gap-3 border-b border-line px-4 py-3" action=(addresses::HISTORY) {
             @filter_fields::render(&asked.typed, &asked.mistakes, &[Source::Map], true, "history")
             @paging::period_row(&asked.scrolled.period, &|since, until| {
                 asked.link(addresses::HISTORY, &[("from", since), ("until", until)])
@@ -83,7 +83,7 @@ fn row(cx: &App, change: &Change, asked: &Asked) -> Html {
                             (changed(change.kind, change.was, change.now, change.most))
                         }
                         @if !change.seen {
-                            " " <UNSEEN>
+                            " " (UNSEEN)
                         } @else if change.now == 0 {
                             @if lasted >= 60 {
                                 " after " (fmt::stay(lasted, change.since_known))

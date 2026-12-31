@@ -123,7 +123,7 @@ fn row(cx: &App, client: &Client) -> Html {
             @listing::last {
                 @listing::action(
                     "revoke",
-                    text!(<addresses::CLIENTS> "/" (client.id) "/revoke"),
+                    text!((addresses::CLIENTS) "/" (client.id) "/revoke"),
                     "skynet-clients",
                     Some(text!("Revoke " (client.name) "? Its token will stop working.")),
                 )

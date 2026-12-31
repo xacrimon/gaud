@@ -7,10 +7,10 @@ use super::ruleset_list::{self, MAX_NAME, Webhook, may_change, viewer_id};
 use super::{addresses, desktop, filter_fields, listing};
 use crate::App;
 use crate::components::{self, FIELD, LABEL, SUBMIT};
-use gaud::{Html, component, html, text};
+use gaud::{Escaped, Html, component, escaped, html, text};
 pub use shared::routes::wabbit::ruleset_view::*;
 
-const NOTE: &str = "font-mono text-xs text-ink-muted";
+const NOTE: Escaped = escaped!("font-mono text-xs text-ink-muted");
 
 pub fn show<'a>(cx: &'a App, data: &'a Shown) -> Html<'a> {
     html!(cx, @frame::page(&data.frame) { @render(data) })
@@ -34,11 +34,11 @@ fn render(cx: &App, data: &Shown) -> Html {
     let wanted: Vec<bool> = data.subscriptions.iter().map(|(_, sound)| *sound).collect();
 
     html!(cx,
-        div id=<TARGET> {
+        div id=(TARGET) {
             @components::section_head(&ruleset.name) {
                 @components::note { "by " (ruleset.owner.as_deref().unwrap_or("nobody")) }
                 @components::actions {
-                    a class="font-mono text-xs text-ink-muted hover:text-accent" href=<addresses::RULESETS> {
+                    a class="font-mono text-xs text-ink-muted hover:text-accent" href=(addresses::RULESETS) {
                         "all rulesets"
                     }
                 }
@@ -343,7 +343,7 @@ fn discord(
         @if own.is_empty() {
             p class={ "px-4 py-3 " <NOTE> } {
                 "To post these alerts to a channel, "
-                a class="text-ink hover:text-accent" href=<addresses::RULESETS> { "add a webhook" }
+                a class="text-ink hover:text-accent" href=(addresses::RULESETS) { "add a webhook" }
                 " first."
             }
         } @else {

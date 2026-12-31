@@ -3,7 +3,7 @@
 use super::fitting;
 use crate::components::{self, ICON_HERO, Icon, LABEL, TAG};
 use crate::{App, fmt};
-use gaud::{Fixed, Html, component, html, text};
+use gaud::{Escaped, Fixed, Html, component, escaped, html, text};
 use shared::routes::kill::eft;
 use shared::routes::kill::inventory::{self, Item};
 use shared::routes::kill::shown::{Attacker, Killmail, Party};
@@ -14,11 +14,13 @@ const ICON_CHARGE: u32 = 24;
 // The size of attacker portraits and ships.
 const ICON_ATTACKER: u32 = 64;
 
-const MONO: &str = "font-mono";
-const ACTION: &str = "border border-line-strong px-2 py-0.5 font-mono text-xs font-medium text-ink \
-     hover:border-accent hover:text-accent";
-const ITEM_GRID: &str =
-    "grid grid-cols-[2rem_minmax(0,1fr)_3.5rem_5.25rem_5.25rem] items-center gap-3 px-4";
+const MONO: Escaped = escaped!("font-mono");
+const ACTION: Escaped = escaped!(
+    "border border-line-strong px-2 py-0.5 font-mono text-xs font-medium text-ink \
+     hover:border-accent hover:text-accent"
+);
+const ITEM_GRID: Escaped =
+    escaped!("grid grid-cols-[2rem_minmax(0,1fr)_3.5rem_5.25rem_5.25rem] items-center gap-3 px-4");
 
 #[component]
 pub fn render(cx: &App, killmail: &Killmail) -> Html {

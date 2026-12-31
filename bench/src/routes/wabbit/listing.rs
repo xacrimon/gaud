@@ -3,8 +3,10 @@
 
 use crate::App;
 use crate::components::{FIELD, LABEL, SUBMIT};
-use gaud::{Html, LazyText, component, html};
+use gaud::{Escaped, Html, LazyText, component, escaped, html};
 pub use shared::routes::wabbit::listing::*;
+
+pub const CELL: Escaped = escaped!("px-4 py-1.5 text-left font-mono text-xs");
 
 /// Renders a form whose response replaces the element with the ID `target`.
 ///

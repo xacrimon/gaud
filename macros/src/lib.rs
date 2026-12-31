@@ -44,6 +44,19 @@ pub fn text(input: TokenStream) -> TokenStream {
     .into()
 }
 
+#[proc_macro]
+pub fn escaped(input: TokenStream) -> TokenStream {
+    match syn::parse::<ast::TextTemplate>(input).and_then(|text| generate::escaped(&text)) {
+        Ok(constant) => constant,
+        Err(err) => {
+            // As above, so that there's only the one error.
+            let err = err.to_compile_error();
+            quote!({ #err ::gaud::__private::escaped("") })
+        }
+    }
+    .into()
+}
+
 #[proc_macro_attribute]
 pub fn component(args: TokenStream, input: TokenStream) -> TokenStream {
     if !args.is_empty() {

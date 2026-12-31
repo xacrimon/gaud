@@ -68,7 +68,7 @@ fn row(cx: &App, user: &User) -> Html {
                 @listing::last {
                     @listing::action(
                         "remove",
-                        text!(<addresses::USERS> "/" (user.character_id) "/remove"),
+                        text!((addresses::USERS) "/" (user.character_id) "/remove"),
                         "wabbit-users",
                         Some(text!("Remove " (user.name) " from wabbit?")),
                     )

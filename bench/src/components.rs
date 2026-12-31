@@ -3,8 +3,33 @@
 use crate::App;
 use crate::data::{Faction, Named, System};
 use crate::fmt;
-use gaud::{Fixed, Html, LazyText, Node, Text, component, html, text};
+use gaud::{Escaped, Fixed, Html, LazyText, Node, Text, component, escaped, html, text};
 pub use shared::components::*;
+
+// The text field and the submit button of a small form.
+pub const FIELD: Escaped = escaped!(
+    "h-[30px] min-w-0 flex-1 border border-line-strong bg-bg px-2 font-mono text-xs \
+     text-ink-strong placeholder:text-ink-muted focus:border-accent focus:outline-none"
+);
+pub const SUBMIT: Escaped = escaped!(
+    "h-[30px] border border-accent px-3 font-mono text-xs font-medium text-accent \
+     hover:bg-accent hover:text-bg"
+);
+
+// Links in filters and pagers. CHIP is combined with CHIP_CHOSEN for the
+// current choice, and with CHIP_CHOICE for the others.
+pub const CHIP: Escaped = escaped!("border px-2 py-0.5 font-mono text-xs font-medium");
+pub const CHIP_CHOSEN: Escaped = escaped!("border-accent bg-accent text-bg");
+pub const CHIP_CHOICE: Escaped =
+    escaped!("border-line-strong text-ink hover:border-accent hover:text-accent");
+
+// Section headings and column labels.
+pub const LABEL: Escaped =
+    escaped!("font-mono text-[11px] font-medium uppercase tracking-[.06em] text-ink-muted");
+pub const HEADING: Escaped =
+    escaped!("font-mono text-xs font-semibold uppercase tracking-[.08em] text-ink-strong");
+// Small mono tags such as SOLO or FINAL BLOW.
+pub const TAG: Escaped = escaped!("font-mono text-[10px] font-semibold uppercase tracking-[.06em]");
 
 /// Renders the bar at the top of a section. What follows the heading is a
 /// `note`, then `actions`, or neither.
@@ -317,7 +342,8 @@ fn entity_stats(cx: &App, stats: &EntityStats, sides: Sides) -> Html {
     )
 }
 
-const STATS_CELL: &str = "border-l border-line-soft px-4 py-1.5 text-right font-mono font-semibold";
+const STATS_CELL: Escaped =
+    escaped!("border-l border-line-soft px-4 py-1.5 text-right font-mono font-semibold");
 
 #[component]
 fn stats_row(cx: &App, label: &str, totals: &Totals, sided: bool) -> Html {

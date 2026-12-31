@@ -2,12 +2,13 @@
 
 use crate::App;
 use crate::components::{self, Icon};
-use gaud::{Html, component, html};
+use gaud::{Escaped, Html, component, escaped, html};
 pub use shared::routes::search::*;
 
 const RESULT_ICON: u32 = 32;
 
-const FRAME: &str = "border border-line-strong bg-surface shadow-[0_12px_24px_rgba(0,0,0,.6)]";
+const FRAME: Escaped =
+    escaped!("border border-line-strong bg-surface shadow-[0_12px_24px_rgba(0,0,0,.6)]");
 
 /// Renders the contents of the dropdown, which are empty for an empty query.
 pub fn result_list<'a>(cx: &'a App, search: &'a Search) -> Html<'a> {

@@ -41,7 +41,7 @@ fn render(cx: &App, shown: &Shown) -> Html {
         }
         @up(shown)
         @head(shown)
-        form class="flex flex-col gap-3 border-b border-line px-4 py-3" action=<addresses::SITES> {
+        form class="flex flex-col gap-3 border-b border-line px-4 py-3" action=(addresses::SITES) {
             @filter_fields::render(&asked.typed, &asked.mistakes, &[Source::Sites], true, "sites")
             @paging::period_row(&asked.scrolled.period, &|since, until| {
                 asked.link(addresses::SITES, &[("from", since), ("until", until)])
@@ -74,7 +74,7 @@ fn news(cx: &App, shown: &Shown) -> Html {
 #[component]
 fn characters(cx: &App, ours: &Ours, problem: Option<&str>) -> Html {
     html!(cx,
-        div id=<CHARACTERS> {
+        div id=(CHARACTERS) {
             @listing::problem(problem)
             @components::section_head("our characters") {
                 @components::note { "each sees who is in its system" }
@@ -92,7 +92,7 @@ fn characters(cx: &App, ours: &Ours, problem: Option<&str>) -> Html {
 fn send(cx: &App, idle: &[Named]) -> Html {
     html!(cx,
         @listing::posting(
-            text!(<addresses::SITES> "/travel"),
+            text!((addresses::SITES) "/travel"),
             CHARACTERS,
             Some(listing::ADDING),
             &[422],
@@ -123,7 +123,7 @@ fn send(cx: &App, idle: &[Named]) -> Html {
 #[component]
 fn present(cx: &App, ours: &Ours) -> Html {
     html!(cx,
-        div id=<PRESENT> {
+        div id=(PRESENT) {
             @if ours.present.is_empty() {
                 @components::empty("None are in Pochven or on their way there.")
             } @else {
@@ -152,7 +152,7 @@ fn stop(cx: &App, one: &Present) -> Html {
     html!(cx,
         @listing::action(
             "stop",
-            text!(<addresses::SITES> "/travel/" (one.id) "/stop"),
+            text!((addresses::SITES) "/travel/" (one.id) "/stop"),
             CHARACTERS,
             Some(text!(
                 "Stop sending " (one.name) " to Pochven? "
@@ -189,14 +189,14 @@ fn whereabouts(cx: &App, one: &Present) -> Html {
 #[component]
 fn up(cx: &App, shown: &Shown) -> Html {
     let Some(up) = &shown.up else {
-        return html!(cx, div id=<UP> {});
+        return html!(cx, div id=(UP) {});
     };
 
     let mut ordered: Vec<&Up> = up.iter().collect();
     ordered.sort_by_key(|one| (&one.system.name, &one.site));
 
     html!(cx,
-        div id=<UP> {
+        div id=(UP) {
             @components::section_head(&format!("sites: {} up", up.len())) {
                 @components::note { @checked(shown) }
             }
@@ -260,7 +260,7 @@ fn up_row(cx: &App, one: &Up, shown: &Shown) -> Html {
 #[component]
 fn head(cx: &App, shown: &Shown) -> Html {
     html!(cx,
-        div id=<HEAD> {
+        div id=(HEAD) {
             @components::section_head("history") {
                 @components::note { "newest first, times can be some minutes late" }
                 @components::actions(pager(cx, shown).as_ref())
@@ -292,7 +292,7 @@ fn changes(cx: &App, shown: &Shown) -> Html {
     };
 
     html!(cx,
-        div id=<CHANGES> {
+        div id=(CHANGES) {
             @if shown.changes.is_empty() {
                 @components::empty(nothing)
             } @else {
@@ -321,7 +321,7 @@ fn change_row(cx: &App, change: &SiteChange, shown: &Shown) -> Html {
                     (if change.appeared { "appeared" } else { "gone" })
                 }
                 " "
-                @if !change.seen { <UNSEEN> }
+                @if !change.seen { (UNSEEN) }
                 // The time is never exact, since we only see the sites every few minutes.
                 @if let Some(lasted) = change.lasted {
                     @if !change.seen { ", " }

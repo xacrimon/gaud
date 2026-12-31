@@ -9,10 +9,10 @@ use super::marks::{self, Band};
 use super::pilot_graph;
 use crate::components::LABEL;
 use crate::{App, fmt};
-use gaud::{Html, component, html};
+use gaud::{Escaped, Html, component, escaped, html};
 pub use shared::routes::wabbit::map_view::*;
 
-const PANEL: &str = "border border-line-strong bg-surface/90 font-mono text-xs";
+const PANEL: Escaped = escaped!("border border-line-strong bg-surface/90 font-mono text-xs");
 
 pub fn map_page<'a>(cx: &'a App, frame: &'a Frame) -> Html<'a> {
     html!(cx, @frame::page(frame) { @render(cx.asset("live_map.js")) })
@@ -53,7 +53,7 @@ fn in_local(cx: &App, system_id: u64, local: &Local) -> Html {
 #[component]
 fn render(cx: &App, script_url: &str) -> Html {
     html!(cx,
-        section class="relative min-h-128 flex-1 overflow-hidden" id="live-map" data-config=<CONFIG> {
+        section class="relative min-h-128 flex-1 overflow-hidden" id="live-map" data-config=(CONFIG) {
             canvas class="absolute inset-0 size-full cursor-grab touch-none active:cursor-grabbing"
                 data-stars {}
             // The names are drawn on a separate canvas on top of the map.

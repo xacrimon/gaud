@@ -6,7 +6,7 @@ use super::frame;
 use super::listing::{self, CELL};
 use super::paging::{self, Scrolled};
 use crate::{App, components, fmt};
-use gaud::{Html, component, html};
+use gaud::{Escaped, Html, component, escaped, html};
 pub use shared::routes::wabbit::alert_list::*;
 
 pub fn alerts_page<'a>(cx: &'a App, alerts: &'a Alerts) -> Html<'a> {
@@ -37,7 +37,7 @@ fn render(cx: &App, found: &[Told], asked: &Scrolled, older: Option<u64>) -> Htm
             @components::note { "from the rulesets you subscribe to, newest first" }
             @components::actions(scroller.as_ref())
         }
-        form class="border-b border-line px-4 py-3" action=<addresses::ALERTS> {
+        form class="border-b border-line px-4 py-3" action=(addresses::ALERTS) {
             @paging::period_row(period, &|since, until| link(since, until, ""))
         }
         @if found.is_empty() {
@@ -53,7 +53,7 @@ fn render(cx: &App, found: &[Told], asked: &Scrolled, older: Option<u64>) -> Htm
     )
 }
 
-const LINK: &str = "text-ink-muted hover:text-accent";
+const LINK: Escaped = escaped!("text-ink-muted hover:text-accent");
 
 #[component]
 fn row(cx: &App, told: &Told) -> Html {

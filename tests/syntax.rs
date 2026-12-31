@@ -1,4 +1,7 @@
-use gaud::{DOCTYPE, Fixed, Html, LazyText, Padded, Raw, Render, Scope, component, html, text};
+use gaud::{
+    DOCTYPE, Escaped, Fixed, Html, LazyText, Padded, Raw, Render, Scope, component, escaped, html,
+    text,
+};
 
 #[test]
 fn elements_and_text() {
@@ -191,14 +194,16 @@ fn calls_are_spliced_by_value() {
 }
 
 mod marks {
-    pub const TAG: &str = "rounded px-1";
+    use gaud::{Escaped, escaped};
+
+    pub const TAG: Escaped = escaped!("rounded px-1");
 }
 
 #[test]
 fn constants_are_joined_with_the_markup() {
-    const CELL: &str = "px-3 py-2";
-    const NOTE: &str = "a < b & \"c\"";
-    const ID: &str = "total";
+    const CELL: Escaped = escaped!("px-3 py-2");
+    const NOTE: Escaped = escaped!("a < b & \"c\"");
+    const ID: Escaped = escaped!("total");
 
     // With nothing else in it, the template is one constant string.
     let cell = html!(td.<CELL>.text-right #<ID> title=<NOTE> { <NOTE> " é " <marks::TAG> });
@@ -220,6 +225,21 @@ fn constants_are_joined_with_the_markup() {
         row.render(),
         "<tr class=\"px-3 py-2\"><td class=\"px-3 py-2 n-7 rounded px-1\">\
          a &lt; b &amp; &quot;c&quot;7total</td>total</tr>",
+    );
+}
+
+#[test]
+fn escaped_constants_can_be_joined_and_spliced() {
+    const CELL: Escaped = escaped!("px-3 [&>a]:mt-1");
+    const LAST: Escaped = escaped!(<CELL> " " <marks::TAG>);
+    const NONE: Escaped = escaped!("");
+
+    let cx = &Scope::new();
+    let row = html!(cx, td class=<LAST> title=(LAST) { (CELL) <NONE> });
+    assert_eq!(
+        row.render(),
+        "<td class=\"px-3 [&amp;&gt;a]:mt-1 rounded px-1\" \
+         title=\"px-3 [&amp;&gt;a]:mt-1 rounded px-1\">px-3 [&amp;&gt;a]:mt-1</td>",
     );
 }
 
@@ -317,7 +337,7 @@ fn text_is_put_together_when_it_is_rendered() {
         html!(cx, a href=(href) title=(href) { (name) })
     }
 
-    const BASE: &str = "/user/";
+    const BASE: Escaped = escaped!("/user/");
     let cx = &Scope::new();
     let (id, tab) = (7, Some("a&b"));
     let page = html!(cx,
@@ -365,7 +385,7 @@ fn calls_in_a_text_are_made_when_it_is_rendered() {
 
 #[test]
 fn a_class_block_takes_an_if() {
-    const CHIP: &str = "chip";
+    const CHIP: Escaped = escaped!("chip");
     let cx = &gaud::Scope::new();
     for (chosen, class) in [(true, "chip on wide"), (false, "chip off wide")] {
         let html = html!(cx, a class={ <CHIP> @if chosen { " on" } @else { " off" } " wide" } {});

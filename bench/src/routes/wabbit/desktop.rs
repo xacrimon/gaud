@@ -2,10 +2,10 @@
 
 use super::addresses;
 use crate::App;
-use gaud::{Html, component, html};
+use gaud::{Escaped, Html, component, escaped, html};
 pub use shared::routes::wabbit::desktop::*;
 
-const BUTTON: &str = "font-mono text-xs text-ink-muted hover:text-accent";
+const BUTTON: Escaped = escaped!("font-mono text-xs text-ink-muted hover:text-accent");
 
 /// Renders the part of the bar where the script explains why the browser can't show alerts.
 #[component]
@@ -14,7 +14,7 @@ pub fn status(cx: &App, subscriptions: &[bool]) -> Html {
         p class="ml-auto font-mono text-xs text-loss"
             hidden
             data-alerts="/api/wabbit/alerts"
-            data-list=<addresses::ALERTS>
+            data-list=(addresses::ALERTS)
             data-wants=(wants(subscriptions)) {
             span data-problem {}
             button class="ml-2 text-accent hover:text-accent-strong" type="button" data-allow {
