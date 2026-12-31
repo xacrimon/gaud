@@ -231,12 +231,13 @@ impl Markup {
                 quote_spanned!(path.span()=> ::gaud::__private::Part::Text(#path))
             }
         });
+        let parts = quote!(&[#(#parts),*]);
+        // Every constant item costs the compiler some time, so this makes
+        // do with one and the length of its type.
         quote!({
-            const __GAUD_PARTS: &[::gaud::__private::Part] = &[#(#parts),*];
-            const __GAUD_JOINED: [u8; ::gaud::__private::joined_len(__GAUD_PARTS)] =
-                ::gaud::__private::join(__GAUD_PARTS);
-            const __GAUD_HTML: &str = ::gaud::__private::joined_str(&__GAUD_JOINED);
-            __GAUD_HTML
+            const __GAUD_JOINED: [u8; ::gaud::__private::joined_len(#parts)] =
+                ::gaud::__private::join(#parts);
+            ::gaud::__private::joined_str(&__GAUD_JOINED)
         })
     }
 }
