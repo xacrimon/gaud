@@ -3,7 +3,7 @@
 use crate::App;
 use crate::data::{Faction, Named, System};
 use crate::fmt;
-use gaud::{Buffer, Html, LazyText, Render, Text, component, html, html_to, text};
+use gaud::{Buffer, Html, LazyText, Node, Render, Text, component, html, html_to, text};
 
 // Icon sizes in CSS pixels.
 pub const ICON_HERO: u32 = 96;
@@ -34,7 +34,7 @@ pub const TAG: &str = "font-mono text-[10px] font-semibold uppercase tracking-[.
 
 /// Renders the bar at the top of a section, with `actions` on the right.
 #[component]
-pub fn section_head(cx: &App, heading: &str, note: Option<&str>, actions: Option<&Html>) -> Html {
+pub fn section_head(cx: &App, heading: &str, note: Option<Node>, actions: Option<&Html>) -> Html {
     html!(cx,
         header class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2" {
             h2 class=<HEADING> { (heading) }
@@ -48,29 +48,8 @@ pub fn section_head(cx: &App, heading: &str, note: Option<&str>, actions: Option
     )
 }
 
-/// Renders `section_head` with a note that has markup in it.
 #[component]
-pub fn section_head_with(
-    cx: &App,
-    heading: &str,
-    note: Option<&Html>,
-    actions: Option<&Html>,
-) -> Html {
-    html!(cx,
-        header class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2" {
-            h2 class=<HEADING> { (heading) }
-            @if let Some(note) = &note {
-                span class="font-mono text-xs text-ink-muted" { (note) }
-            }
-            @if let Some(actions) = &actions {
-                div class="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1" { (actions) }
-            }
-        }
-    )
-}
-
-#[component]
-pub fn panel(cx: &App, heading: &str, note: Option<&str>, body: &Html) -> Html {
+pub fn panel(cx: &App, heading: &str, note: Option<Node>, body: &Html) -> Html {
     html!(cx,
         section {
             @section_head(heading, note, None)

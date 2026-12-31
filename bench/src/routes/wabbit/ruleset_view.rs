@@ -450,7 +450,7 @@ fn desktop_alerts(cx: &App, sound: Option<bool>, path: &str) -> Html {
     html!(cx,
         @components::section_head(
             "desktop alerts",
-            Some("shown while a wabbit page is open"),
+            Some(&"shown while a wabbit page is open"),
             Some(&desktop::test_button(cx)),
         )
         @listing::posting(
@@ -482,7 +482,7 @@ fn discord(
     let viewer = viewer_id(cx);
 
     html!(cx,
-        @components::section_head("discord", Some("webhooks that these alerts are posted to"), None)
+        @components::section_head("discord", Some(&"webhooks that these alerts are posted to"), None)
         @listing::problem(problem)
         @if ruleset.webhooks.is_empty() {
             @components::empty("No webhooks.")
@@ -511,8 +511,8 @@ fn destination(cx: &App, one: &Destination, path: &str, may_detach: bool) -> Htm
         @listing::row(
             &html!(cx, (one.name) (ruleset_list::refused(cx, one.refused.as_deref()))),
             &[
-                html!(cx, (one.owner)),
-                html!(cx, (one.mention.as_deref().unwrap_or("nobody"))),
+                &one.owner,
+                &one.mention.as_deref().unwrap_or("nobody"),
             ],
             may_detach.then(|| html!(cx,
                 @listing::action(

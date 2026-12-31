@@ -52,7 +52,7 @@ fn registered<'a>(cx: &'a App, data: &'a Clients) -> Html<'a> {
 #[component]
 fn render(cx: &App, data: &Clients) -> Html {
     html!(cx,
-        @components::section_head("skynet clients", Some("each connects with its own token"), None)
+        @components::section_head("skynet clients", Some(&"each connects with its own token"), None)
         @listing::add_form(&listing::AddForm {
             post: addresses::CLIENTS,
             target: "#skynet-clients",
@@ -85,7 +85,7 @@ fn listed(cx: &App, data: &Clients) -> Html {
             }
             @components::section_head(
                 "characters",
-                Some("of connected clients. characters on the same node see the same interference"),
+                Some(&"of connected clients. characters on the same node see the same interference"),
                 None,
             )
             @if data.characters.is_empty() {
@@ -114,14 +114,14 @@ fn character_row(cx: &App, character: &Character) -> Html {
 
     html!(cx,
         @listing::row(
-            &html!(cx, (character.name)),
+            &character.name,
             &[
-                html!(cx, (character.client)),
-                html!(cx,
+                &character.client,
+                &html!(cx,
                     (character.node)
                     @if character.shared { span class="text-loss" { " shared" } }
                 ),
-                state.by_ref(),
+                &state,
             ],
             None,
         )
@@ -145,10 +145,10 @@ fn token_once(cx: &App, name: &str, token: &str) -> Html {
 fn row(cx: &App, client: &Client) -> Html {
     html!(cx,
         @listing::row(
-            &html!(cx, (client.name)),
+            &client.name,
             &[
-                html!(cx, (fmt::timestamp(client.registered_at)) " by " (client.registered_by)),
-                html!(cx,
+                &html!(cx, (fmt::timestamp(client.registered_at)) " by " (client.registered_by)),
+                &html!(cx,
                     @if client.connected {
                         span class="text-kill" { "connected" }
                     } @else if let Some(seen) = client.last_seen_at {

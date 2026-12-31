@@ -81,7 +81,7 @@ fn show<'a>(cx: &'a App, shown: &'a Grids) -> Html<'a> {
         @frame::page(&shown.frame) {
             @components::section_head(
                 "grids",
-                Some("who comes and goes at a structure, seen by a character docked in it"),
+                Some(&"who comes and goes at a structure, seen by a character docked in it"),
                 None,
             )
             @frame::live(&format!("/_{}/live", addresses::GRIDS)) { @listed(shown) }
@@ -114,7 +114,7 @@ fn listed(cx: &App, shown: &Grids) -> Html {
             @watched(shown)
             @components::section_head(
                 "characters",
-                Some("when docked in a structure, they can watch its grid or fly to another"),
+                Some(&"when docked in a structure, they can watch its grid or fly to another"),
                 None,
             )
             @if !shown.idle.is_empty() {
@@ -170,7 +170,7 @@ fn before(cx: &App, shown: &Grids) -> Html {
                     @for watch in &shown.ended {
                         @listing::row(
                             &link(cx, watch),
-                            &[html!(cx, @if let Some(at) = watch.ended_at { (fmt::timestamp(at)) })],
+                            &[&html!(cx, @if let Some(at) = watch.ended_at { (fmt::timestamp(at)) })],
                             None,
                         )
                     }
@@ -192,18 +192,14 @@ pub fn link(cx: &App, watch: &Watch) -> Html {
 #[component]
 fn ongoing(cx: &App, one: &Ongoing) -> Html {
     let watch = &one.watch;
-    let cells = [
-        html!(cx, (watch.character_name)),
-        html!(cx,
+    html!(cx,
+        @let live = html!(cx,
             @match one.live {
                 Some(count) => (count),
                 None => { @why_not(one) }
             }
-        ),
-    ];
-
-    html!(cx,
-        @listing::row(&link(cx, watch), &cells, Some(&html!(cx,
+        );
+        @listing::row(&link(cx, watch), &[&watch.character_name, &live], Some(&html!(cx,
             @listing::action(
                 "stop",
                 &format!("{}/stop", addresses::grid(watch.structure_id)),
@@ -296,11 +292,10 @@ fn character(cx: &App, character: &Character) -> Html {
             matches!(location.docked, Some(Docked { name: Some(_) })),
         ),
     };
-    let cells = [html!(cx, (place))];
 
     // The cell of the action is there even if it is empty.
     html!(cx,
-        @listing::row(&html!(cx, (character.name)), &cells, Some(&html!(cx,
+        @listing::row(&character.name, &[&place], Some(&html!(cx,
             @if docked {
                 @watch(character)
             }

@@ -122,7 +122,7 @@ fn render(cx: &App, shown: &Grid) -> Html {
     );
 
     html!(cx,
-        @components::section_head_with(
+        @components::section_head(
             &watch.name,
             Some(&html!(cx,
                 @frame::system(system, None, None)

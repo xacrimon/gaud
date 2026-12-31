@@ -59,7 +59,7 @@ fn render(cx: &App, found: &[Told], asked: &Scrolled, older: Option<u64>) -> Htm
     html!(cx,
         @components::section_head(
             "alerts",
-            Some("from the rulesets you subscribe to, newest first"),
+            Some(&"from the rulesets you subscribe to, newest first"),
             scroller.as_ref(),
         )
         form class="border-b border-line px-4 py-3" action=<addresses::ALERTS> {

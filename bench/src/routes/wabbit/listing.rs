@@ -3,7 +3,7 @@
 
 use crate::App;
 use crate::components::{FIELD, LABEL, SUBMIT};
-use gaud::{Html, component, html};
+use gaud::{Html, Node, component, html};
 
 pub const CELL: &str = "px-4 py-1.5 text-left font-mono text-xs";
 
@@ -115,7 +115,7 @@ pub fn table_of(cx: &App, headings: &[&str], rows: &Html) -> Html {
 
 /// Renders a table row, with the action in the last cell.
 #[component]
-pub fn row(cx: &App, name: &Html, cells: &[Html<'_>], action: Option<&Html>) -> Html {
+pub fn row(cx: &App, name: Node, cells: &[Node], action: Option<&Html>) -> Html {
     html!(cx,
         tr class="border-b border-line-soft" {
             td class={ <CELL> " wrap-anywhere text-ink-strong" } { (name) }

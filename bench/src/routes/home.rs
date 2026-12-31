@@ -14,7 +14,7 @@ fn show<'a>(cx: &'a App, home: &'a Home) -> Html<'a> {
         @layout::document("Home", false) {
             h1 class="sr-only" { "etel, an EVE Online killboard" }
             @feed::render_latest(&home.feed, &home.around) {
-                @components::panel("Post killmail", Some("by its public ESI URL")) {
+                @components::panel("Post killmail", Some(&"by its public ESI URL")) {
                     @post_form()
                 }
             }

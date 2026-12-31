@@ -45,7 +45,7 @@ pub struct Local {
 fn show<'a>(cx: &'a App, shown: &'a Local) -> Html<'a> {
     html!(cx,
         @frame::page(&shown.frame) {
-            @components::section_head("local", Some("who is in the same systems as our characters"), None)
+            @components::section_head("local", Some(&"who is in the same systems as our characters"), None)
             @frame::live(&format!("/_{}/live", addresses::LOCAL)) { @listed(shown) }
         }
     )
@@ -74,10 +74,10 @@ fn listed(cx: &App, shown: &Local) -> Html {
                 @listing::table_of(&["name", "system", "why"]) {
                     @for one in &shown.silent {
                         @listing::row(
-                            &html!(cx, (one.name)),
+                            &one.name,
                             &[
-                                html!(cx, (one.system.as_deref().unwrap_or("not known yet"))),
-                                html!(cx, (one.why)),
+                                &one.system.as_deref().unwrap_or("not known yet"),
+                                &one.why,
                             ],
                             None,
                         )
@@ -88,7 +88,7 @@ fn listed(cx: &App, shown: &Local) -> Html {
                 @components::section_head("watched before", None, None)
                 @listing::table_of(&["system", "until"]) {
                     @for (system, at) in &shown.before {
-                        @listing::row(&link(cx, system), &[html!(cx, (fmt::timestamp(*at)))], None)
+                        @listing::row(&link(cx, system), &[&fmt::timestamp(*at)], None)
                     }
                 }
             }
@@ -98,22 +98,20 @@ fn listed(cx: &App, shown: &Local) -> Html {
 
 #[component]
 fn followed(cx: &App, one: &Followed) -> Html {
-    let cells = [
-        html!(cx,
+    html!(cx,
+        @let count = html!(cx,
             @match &one.live {
                 None => "hidden by EVE",
                 Some(live) => span class="text-ink-strong" { (fmt::number(live.count)) }
             }
-        ),
-        html!(cx, (one.by.join(", "))),
-        html!(cx,
+        );
+        @let since = html!(cx,
             @if let Some(live) = &one.live {
                 (fmt::timestamp(live.since))
             }
-        ),
-    ];
-
-    html!(cx, @listing::row(&link(cx, &one.system), &cells, None))
+        );
+        @listing::row(&link(cx, &one.system), &[&count, &one.by.join(", "), &since], None)
+    )
 }
 
 #[component]

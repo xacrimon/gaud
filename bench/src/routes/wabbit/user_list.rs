@@ -36,7 +36,7 @@ fn refused<'a>(cx: &'a App, data: &'a Users) -> Html<'a> {
 #[component]
 fn render(cx: &App, added: &[User]) -> Html {
     html!(cx,
-        @components::section_head("users", Some("characters with access to wabbit"), None)
+        @components::section_head("users", Some(&"characters with access to wabbit"), None)
         @listing::add_form(&listing::AddForm {
             post: addresses::USERS,
             target: "#wabbit-users",
@@ -74,10 +74,10 @@ fn row(cx: &App, user: &User) -> Html {
 
     html!(cx,
         @listing::row(
-            &html!(cx, (user.name)),
+            &user.name,
             &[
-                html!(cx, (role)),
-                html!(cx,
+                &role,
+                &html!(cx,
                     (fmt::timestamp(user.added_at))
                     @if let Some(added_by) = &user.added_by { " by " (added_by) }
                 ),

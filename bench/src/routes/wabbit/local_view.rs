@@ -61,7 +61,7 @@ fn render(cx: &App, shown: &Local) -> Html {
     );
 
     html!(cx,
-        @components::section_head_with("local", Some(&note), None)
+        @components::section_head("local", Some(&note), None)
         (visits)
     )
 }

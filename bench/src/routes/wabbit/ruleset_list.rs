@@ -78,7 +78,7 @@ fn render(cx: &App, found: &[Ruleset], own: &[Webhook]) -> Html {
     html!(cx,
         @components::section_head(
             "rulesets",
-            Some("rules that decide what you get alerts for"),
+            Some(&"rules that decide what you get alerts for"),
             Some(&desktop::test_button(cx)),
         )
         @listing::add_form(&listing::AddForm {
@@ -93,7 +93,7 @@ fn render(cx: &App, found: &[Ruleset], own: &[Webhook]) -> Html {
             problems: &[],
         })
         @listed(found)
-        @components::section_head("your webhooks", Some("Discord channels a ruleset can post to"), None)
+        @components::section_head("your webhooks", Some(&"Discord channels a ruleset can post to"), None)
         @webhook_form()
         @webhooks_listed(own, None)
     )
@@ -137,7 +137,7 @@ fn row(cx: &App, one: &Ruleset) -> Html {
                 }
                 span class="block text-ink-muted" { "by " (one.owner.as_deref().unwrap_or("nobody")) }
             ),
-            &[html!(cx, (fmt::number(one.rules))), sent_to.by_ref()],
+            &[&fmt::number(one.rules), &sent_to],
             may_change(cx, one.owner_id).then(|| html!(cx,
                 @listing::action(
                     "delete",
@@ -213,7 +213,7 @@ fn webhook_row(cx: &App, one: &Webhook) -> Html {
     html!(cx,
         @listing::row(
             &html!(cx, (one.name) (refused(cx, one.refused.as_deref()))),
-            &[html!(cx, (fmt::timestamp(one.added_at)))],
+            &[&fmt::timestamp(one.added_at)],
             Some(&html!(cx,
                 @listing::action(
                     "remove",

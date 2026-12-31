@@ -10,7 +10,7 @@ use super::frame::{self, Frame};
 use super::history_list::{UNSEEN, cursor, duration, stay};
 use super::listing::{self, CELL};
 use super::{addresses, paging};
-use crate::components::{self, HEADING, LABEL, SUBMIT};
+use crate::components::{self, LABEL, SUBMIT};
 use crate::data::{NOW, Named, Rng, System, Universe};
 use crate::{App, Page, Who, fmt};
 use gaud::{Html, component, html};
@@ -170,7 +170,7 @@ fn characters(cx: &App, ours: &Ours, problem: Option<&str>) -> Html {
     html!(cx,
         div id=<CHARACTERS> {
             @listing::problem(problem)
-            @components::section_head("our characters", Some("each sees who is in its system"), None)
+            @components::section_head("our characters", Some(&"each sees who is in its system"), None)
             @if !ours.idle.is_empty() {
                 @send(&ours.idle)
             }
@@ -222,14 +222,14 @@ fn present(cx: &App, ours: &Ours) -> Html {
                 @listing::table_of(&["name", "system", "where", ""]) {
                     @for one in &ours.present {
                         @listing::row(
-                            &html!(cx, (one.name)),
+                            &one.name,
                             &[
-                                html!(cx,
+                                &html!(cx,
                                     @if let Some(location) = &one.location {
                                         @frame::system(&location.system, None, None)
                                     }
                                 ),
-                                whereabouts(cx, one),
+                                &whereabouts(cx, one),
                             ],
                             // A character without an order gets an empty cell.
                             Some(&html!(cx, @if one.has_order { @stop(one) })),
@@ -306,7 +306,7 @@ fn up(cx: &App, shown: &Shown) -> Html {
 
     html!(cx,
         div id=<UP> {
-            @noted_head(&heading) { @checked(shown) }
+            @components::section_head(&heading, Some(&checked(cx, shown)), None)
             @if shown.heard.is_none() {
                 @components::empty("We haven't got the sites from EVE yet.")
             } @else if ordered.is_empty() {
@@ -320,18 +320,6 @@ fn up(cx: &App, shown: &Shown) -> Html {
                     }
                 }
             }
-        }
-    )
-}
-
-/// Renders the bar at the top of a section like `components::section_head`, with a note that
-/// has markup in it.
-#[component]
-fn noted_head(cx: &App, heading: &str, note: &Html) -> Html {
-    html!(cx,
-        header class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2" {
-            h2 class=<HEADING> { (heading) }
-            span class="font-mono text-xs text-ink-muted" { (note) }
         }
     )
 }
@@ -370,9 +358,9 @@ fn up_row(cx: &App, one: &Up, shown: &Shown) -> Html {
         @listing::row(
             &system(cx, &one.system, &shown.asked),
             &[
-                site(cx, &one.site),
-                html!(cx, (stay(until - one.since, known))),
-                html!(cx, (fmt::timestamp(one.since))),
+                &site(cx, &one.site),
+                &stay(until - one.since, known),
+                &fmt::timestamp(one.since),
             ],
             None,
         )
@@ -385,7 +373,7 @@ fn head(cx: &App, shown: &Shown) -> Html {
         div id=<HEAD> {
             @components::section_head(
                 "history",
-                Some("newest first, times can be some minutes late"),
+                Some(&"newest first, times can be some minutes late"),
                 pager(cx, shown).as_ref(),
             )
         }

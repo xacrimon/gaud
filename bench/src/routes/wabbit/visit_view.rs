@@ -323,7 +323,7 @@ pub fn render(
 pub fn panel(cx: &App, heading: &str, note: &Html, actions: Option<&Html>, content: &Html) -> Html {
     html!(cx,
         div id=<THERE> {
-            @components::section_head_with(heading, Some(note), actions)
+            @components::section_head(heading, Some(note), actions)
             (content)
         }
     )
@@ -377,7 +377,7 @@ fn head(cx: &App, history: &History) -> Html {
         div id=<HEAD> {
             @components::section_head(
                 "visits",
-                Some("most recent departure first"),
+                Some(&"most recent departure first"),
                 pager.as_ref(),
             )
         }

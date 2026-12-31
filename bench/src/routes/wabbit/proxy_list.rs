@@ -55,7 +55,7 @@ fn list_refused<'a>(cx: &'a App, data: &'a Proxies) -> Html<'a> {
 #[component]
 fn render(cx: &App, added: &[Added], lists: &[ProxyList]) -> Html {
     html!(cx,
-        @components::section_head("proxies", Some("skynet tries these first"), None)
+        @components::section_head("proxies", Some(&"skynet tries these first"), None)
         @listing::add_form(&listing::AddForm {
             post: addresses::PROXIES,
             target: "#skynet-proxies",
@@ -68,7 +68,7 @@ fn render(cx: &App, added: &[Added], lists: &[ProxyList]) -> Html {
             problems: &[422],
         })
         @listed(added, None)
-        @components::section_head("proxy lists", Some("fetched every hour"), None)
+        @components::section_head("proxy lists", Some(&"fetched every hour"), None)
         @listing::add_form(&listing::AddForm {
             post: addresses::PROXY_LISTS,
             target: "#skynet-proxy-lists",
@@ -105,8 +105,8 @@ fn listed(cx: &App, added: &[Added], problem: Option<&str>) -> Html {
 fn row(cx: &App, one: &Added) -> Html {
     html!(cx,
         @listing::row(
-            &html!(cx, (one.shown)),
-            &[html!(cx, (fmt::timestamp(one.added_at)) " by " (one.added_by))],
+            &one.shown,
+            &[&html!(cx, (fmt::timestamp(one.added_at)) " by " (one.added_by))],
             Some(&html!(cx,
                 @listing::action(
                     "remove",
@@ -150,8 +150,8 @@ fn list_row(cx: &App, one: &ProxyList) -> Html {
                 }
             ),
             &[
-                html!(cx, (fmt::number(one.size))),
-                html!(cx,
+                &fmt::number(one.size),
+                &html!(cx,
                     @if let Some(fetched_at) = one.fetched_at {
                         (fmt::timestamp(fetched_at))
                     } @else {
