@@ -430,7 +430,7 @@ impl Generator {
         let args = call.args.iter();
         let children = call.children.as_ref().map(|children| {
             let html = borrowed_html(&children.0);
-            quote_spanned!(call.span=> ::gaud::__private::FromBlock::from_block(#html))
+            quote_spanned!(call.span=> ::gaud::__private::FromBlock::from_block(&#html))
         });
         self.code(quote_spanned! {call.span=>
             ::gaud::__private::call(

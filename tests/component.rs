@@ -400,3 +400,33 @@ fn a_block_fills_an_optional_last_parameter() {
         "<li>a <button>x</button></li><li>b</li><li>c <i>y</i></li>",
     );
 }
+
+#[test]
+fn markup_is_taken_by_reference() {
+    #[component]
+    fn card(cx: &Scope, title: &str, note: Option<&Html>, body: &Html) -> Html {
+        html!(cx, section { h2 { (title) } @if let Some(note) = note { small { (note) } } (body) })
+    }
+
+    #[component]
+    fn list(cx: &Scope, foot: Option<&Html>) -> Html {
+        html!(cx, ul { @if let Some(foot) = foot { li { (foot) } } })
+    }
+
+    let cx = &Scope::new();
+    let note = Some(html!(cx, i { "new" }));
+    let body = html!(cx, p { "text" });
+    // Both are used twice, and the block is one that's borrowed as well.
+    let page = html!(cx,
+        @card("a", note.as_ref(), &body)
+        @card("b", note.as_ref()) { (body) "!" }
+        @list() { "end" }
+        @list(None)
+    );
+    assert_eq!(
+        page.render(),
+        "<section><h2>a</h2><small><i>new</i></small><p>text</p></section>\
+         <section><h2>b</h2><small><i>new</i></small><p>text</p>!</section>\
+         <ul><li>end</li></ul><ul></ul>",
+    );
+}
