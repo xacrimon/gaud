@@ -35,6 +35,15 @@ pub fn html_to(input: TokenStream) -> TokenStream {
     .into()
 }
 
+#[proc_macro]
+pub fn text(input: TokenStream) -> TokenStream {
+    match syn::parse::<ast::TextTemplate>(input) {
+        Ok(template) => generate::text(&template),
+        Err(err) => err.to_compile_error(),
+    }
+    .into()
+}
+
 #[proc_macro_attribute]
 pub fn component(args: TokenStream, input: TokenStream) -> TokenStream {
     if !args.is_empty() {

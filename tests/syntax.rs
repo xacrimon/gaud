@@ -1,4 +1,4 @@
-use gaud::{Html, Raw, Render, Scope, html};
+use gaud::{Fixed, Html, LazyText, Padded, Raw, Render, Scope, component, html, text};
 
 #[test]
 fn elements_and_text() {
@@ -221,4 +221,117 @@ fn constants_are_joined_with_the_markup() {
         "<tr class=\"px-3 py-2\"><td class=\"px-3 py-2 n-7 rounded px-1\">\
          a &lt; b &amp; &quot;c&quot;7total</td>total</tr>",
     );
+}
+
+fn rendered(value: impl Render) -> String {
+    let mut buf = gaud::Buffer::new();
+    value.render_to(&mut buf);
+    buf.into_string()
+}
+
+#[test]
+fn padded_writes_what_the_format_does() {
+    for width in [0, 1, 2, 3, 5, 19, 20, 21, 22, 40, 60] {
+        for n in [0_i64, 5, -5, 42, -42, 999, 12345, i64::MAX, i64::MIN] {
+            assert_eq!(rendered(Padded(n, width)), format!("{n:0width$}"));
+        }
+        for n in [0_u64, 7, 100, u64::MAX] {
+            assert_eq!(rendered(Padded(n, width)), format!("{n:0width$}"));
+        }
+        assert_eq!(rendered(Padded(7_u8, width)), format!("{:0width$}", 7_u8));
+        assert_eq!(rendered(Padded(-7_i8, width)), format!("{:0width$}", -7_i8));
+    }
+}
+
+#[test]
+fn fixed_writes_what_the_format_does() {
+    let check = |value: f64, decimals: usize| {
+        assert_eq!(
+            rendered(Fixed(value, decimals)),
+            format!("{value:.decimals$}"),
+            "{value:?} with {decimals}",
+        );
+    };
+    let edges = [
+        0.0,
+        -0.0,
+        0.5,
+        1.5,
+        2.5,
+        -2.5,
+        0.125,
+        0.375,
+        1.005,
+        2.675,
+        0.045,
+        -0.001,
+        0.999,
+        9.995,
+        999.995,
+        431.5,
+        1e15,
+        1e16,
+        4.5e15,
+        1e300,
+        5e-324,
+        f64::MAX,
+        f64::NAN,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        1125899906842623.5,
+        0.1 + 0.2,
+        1.0 / 3.0,
+    ];
+    for decimals in 0..=17 {
+        for value in edges {
+            check(value, decimals);
+        }
+    }
+
+    // A cheap generator, so that the test needs no dependency.
+    let mut state = 0x2545_f491_4f6c_dd1d_u64;
+    let mut next = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    for _ in 0..200_000 {
+        let decimals = (next() % 7) as usize;
+        // Whole numbers of some smaller unit, which is where the ties are.
+        let unit = [1.0, 2.0, 4.0, 8.0, 10.0, 100.0, 1000.0, 1e6][(next() % 8) as usize];
+        let value = (next() % 2_000_000) as f64 / unit - 500.0;
+        check(value, decimals);
+        // And any bits at all.
+        check(f64::from_bits(next()), decimals);
+        check((next() >> 11) as f64 / (1u64 << 30) as f64, decimals);
+    }
+    assert_eq!(rendered(Fixed(1.5_f32, 2)), "1.50");
+    assert_eq!(rendered(Fixed(3_u32, 1)), "3.0");
+}
+
+#[test]
+fn text_is_put_together_when_it_is_rendered() {
+    #[component]
+    fn link(cx: &Scope, href: LazyText, name: &str) -> Html {
+        html!(cx, a href=(href) title=(href) { (name) })
+    }
+
+    const BASE: &str = "/user/";
+    let cx = &Scope::new();
+    let (id, tab) = (7, Some("a&b"));
+    let page = html!(cx,
+        @link(text!(<BASE> (id) @if let Some(tab) = tab { "?tab=" (tab) }), "Lyra")
+        @let here = text!("#" (Padded(id, 3)));
+        a href=(here) { (here) }
+    );
+    assert_eq!(
+        page.render(),
+        "<a href=\"/user/7?tab=a&amp;b\" title=\"/user/7?tab=a&amp;b\">Lyra</a>\
+         <a href=\"#007\">#007</a>",
+    );
+
+    let name = String::from("Bon Bon");
+    let greeting = text!("hi "(name));
+    assert_eq!(rendered(greeting), "hi Bon Bon");
 }

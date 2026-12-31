@@ -95,8 +95,32 @@ pub use gaud_macros::component;
 pub use gaud_macros::html;
 /// Renders a template into a [`Buffer`], as `html_to!(buf, ..)`.
 pub use gaud_macros::html_to;
+/// Puts text together when it's rendered, from what could be in an
+/// attribute value: `text!("/user/" (id))`.
+///
+/// It's a [`LazyText`], which can be spliced in like a string and handed to
+/// a component, with nothing allocated or formatted for it up front:
+///
+/// ```
+/// use gaud::{Html, LazyText, Scope, component, html, text};
+///
+/// #[component]
+/// fn link(cx: &Scope, href: LazyText, name: &str) -> Html {
+///     html!(cx, a href=(href) { (name) })
+/// }
+///
+/// let cx = &Scope::new();
+/// let id = 7;
+/// let page = html!(cx, @link(text!("/user/" (id)), "Lyra"));
+/// assert_eq!(page.render(), "<a href=\"/user/7\">Lyra</a>");
+/// ```
+///
+/// What it's made from is borrowed, so it lives as long as the block it's
+/// written in. That makes it something to write in a template, where it's
+/// used right away, and not in the statements of a component.
+pub use gaud_macros::text;
 pub use html::Html;
-pub use render::{Raw, Render, Text};
+pub use render::{Fixed, Integer, LazyText, Padded, Raw, Render, Text};
 pub use scope::Scope;
 
 /// What components are handed, which an application defines to carry its

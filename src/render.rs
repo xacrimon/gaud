@@ -40,6 +40,79 @@ pub trait Render {
 /// keeps an [`Html`](crate::Html) from ending up inside one.
 pub trait Text: Render {}
 
+/// An integer with zeros in front of it until it's as many characters as
+/// the second field says, which is what `{:02}` gives for two.
+///
+/// ```
+/// # use gaud::{Padded, html};
+/// let (hour, minute) = (9, 5);
+/// # let cx = &gaud::Scope::new();
+/// let time = html!(cx, time { (Padded(hour, 2)) ":" (Padded(minute, 2)) });
+/// assert_eq!(time.render(), "<time>09:05</time>");
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Padded<T>(pub T, pub usize);
+
+impl<T: Integer> Render for Padded<T> {
+    fn render_to(&self, buf: &mut Buffer) {
+        let (negative, n) = self.0.__gaud_split();
+        buf.push_padded(negative, n, self.1);
+    }
+}
+
+impl<T: Integer> Text for Padded<T> {}
+
+/// A number with as many digits after the point as the second field says,
+/// which is what `{:.2}` gives for two.
+///
+/// This writes the same as `core::fmt` does and is a lot faster at it.
+///
+/// ```
+/// # use gaud::{Fixed, Scope, html};
+/// # let cx = &Scope::new();
+/// let price = 431.5;
+/// assert_eq!(html!(cx, (Fixed(price, 2)) "k").render(), "431.50k");
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fixed<T>(pub T, pub usize);
+
+impl<T: Into<f64> + Copy> Render for Fixed<T> {
+    fn render_to(&self, buf: &mut Buffer) {
+        buf.push_fixed(self.0.into(), self.1);
+    }
+}
+
+impl<T: Into<f64> + Copy> Text for Fixed<T> {}
+
+/// The integers that [`Padded`] takes, which are the ones of up to 64 bits.
+pub trait Integer: Copy {
+    /// Returns whether this is negative, and how far from zero it is.
+    #[doc(hidden)]
+    fn __gaud_split(self) -> (bool, u64);
+}
+
+/// Text that's put together when it's rendered, which is what
+/// [`text!`](crate::text) returns.
+#[derive(Clone, Copy)]
+pub struct LazyText<'a> {
+    #[doc(hidden)]
+    pub __render: &'a (dyn Fn(&mut Buffer) + Send + Sync),
+}
+
+impl Render for LazyText<'_> {
+    fn render_to(&self, buf: &mut Buffer) {
+        (self.__render)(buf);
+    }
+}
+
+impl Text for LazyText<'_> {}
+
+impl fmt::Debug for LazyText<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LazyText").finish_non_exhaustive()
+    }
+}
+
 /// Wraps a string that's already HTML, so that it isn't escaped.
 ///
 /// This is an XSS hole if the string contains anything user controlled that
@@ -142,7 +215,7 @@ macro_rules! via_deref {
 via_deref!(&T &mut T Box<T> Rc<T> Arc<T>);
 
 macro_rules! via_int {
-    ($push:ident $push_after:ident as $wide:ty: $($ty:ty)*) => {$(
+    ($push:ident $push_after:ident as $wide:ty, $split:expr; $($ty:ty)*) => {$(
         impl Render for $ty {
             #[inline]
             fn render_to(&self, buf: &mut Buffer) {
@@ -154,11 +227,18 @@ macro_rules! via_int {
                 buf.$push_after(html, *self as $wide);
             }
         }
+
+        impl Integer for $ty {
+            #[inline]
+            fn __gaud_split(self) -> (bool, u64) {
+                $split(self as $wide)
+            }
+        }
     )*};
 }
 
-via_int!(push_u64 push_u64_after as u64: u8 u16 u32 u64 usize);
-via_int!(push_i64 push_i64_after as i64: i8 i16 i32 i64 isize);
+via_int!(push_u64 push_u64_after as u64, |n: u64| (false, n); u8 u16 u32 u64 usize);
+via_int!(push_i64 push_i64_after as i64, |n: i64| (n < 0, n.unsigned_abs()); i8 i16 i32 i64 isize);
 
 macro_rules! via_display {
     ($($ty:ty)*) => {$(

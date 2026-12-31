@@ -147,6 +147,15 @@ pub struct Arm {
     pub body: Block,
 }
 
+/// The input of `text!`, which is what an attribute value can be made of.
+pub struct TextTemplate(pub Vec<Node>);
+
+impl Parse for TextTemplate {
+    fn parse(input: ParseStream) -> Result<Self> {
+        nodes(input, Context::Attribute).map(TextTemplate)
+    }
+}
+
 impl Parse for Template {
     fn parse(input: ParseStream) -> Result<Self> {
         nodes(input, Context::Node).map(Template)

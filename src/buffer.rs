@@ -283,6 +283,82 @@ impl Buffer {
         };
     }
 
+    /// Appends `n` with zeros in front of it until it's `width` long. If
+    /// it's `negative`, a `-` comes first and counts towards the width.
+    pub(crate) fn push_padded(&mut self, mut negative: bool, mut n: u64, width: usize) {
+        // The 20 digits a `u64` can have, with room in front of them for as
+        // many zeros and the sign.
+        let mut out = [b'0'; 41];
+        let mut i = out.len();
+        loop {
+            i -= 1;
+            out[i] = b'0' + (n % 10) as u8;
+            n /= 10;
+            if n == 0 {
+                break;
+            }
+        }
+        let mut zeros = width.saturating_sub(out.len() - i + negative as usize);
+        if zeros > 20 {
+            if negative {
+                self.out.push('-');
+                negative = false;
+            }
+            while zeros > 20 {
+                self.out.push('0');
+                zeros -= 1;
+            }
+        }
+        i -= zeros;
+        if negative {
+            i -= 1;
+            out[i] = b'-';
+        }
+        // SAFETY: `i..` is inside `out`, which is all ASCII.
+        unsafe { append(self.out.as_mut_vec(), out.as_ptr().add(i), out.len() - i) };
+    }
+
+    /// Appends `value` with `decimals` digits after the point, which is
+    /// what `{:.2}` gives for two.
+    pub(crate) fn push_fixed(&mut self, value: f64, decimals: usize) {
+        const POWERS: [u64; 16] = {
+            let mut powers = [1; 16];
+            let mut i = 1;
+            while i < powers.len() {
+                powers[i] = powers[i - 1] * 10;
+                i += 1;
+            }
+            powers
+        };
+        // Below this, a product still has bits for what's after the point.
+        const LIMIT: f64 = (1u64 << 50) as f64;
+
+        if let Some(&scale) = POWERS.get(decimals) {
+            let scaled = value.abs() * scale as f64;
+            // This is false for a NaN.
+            if scaled < LIMIT {
+                let whole = scaled as u64;
+                let rest = scaled - whole as f64;
+                // The product can be off by this much, so anything closer to
+                // a half than that could round either way and is left to
+                // `core::fmt`, which gets it right.
+                if (rest - 0.5).abs() > scaled * f64::EPSILON {
+                    let rounded = whole + (rest > 0.5) as u64;
+                    if value.is_sign_negative() {
+                        self.out.push('-');
+                    }
+                    self.push_u64(rounded / scale);
+                    if decimals > 0 {
+                        self.out.push('.');
+                        self.push_padded(false, rounded % scale, decimals);
+                    }
+                    return;
+                }
+            }
+        }
+        let _ = fmt::Write::write_fmt(self, format_args!("{value:.decimals$}"));
+    }
+
     pub(crate) extern "C" fn push_i64(&mut self, n: i64) {
         if n < 0 {
             self.out.push('-');
