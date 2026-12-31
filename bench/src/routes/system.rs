@@ -1,16 +1,10 @@
 use crate::components::{self, Sides};
-use crate::data::{Rng, Universe};
-use crate::feed::loading::{KillEntity, Show};
-use crate::routes::Activity;
-use crate::{App, Page, Who, data, feed, layout};
+use crate::feed::{KillEntity, Show};
+use crate::{App, feed, layout};
 use gaud::{Html, html, text};
+pub use shared::routes::system::*;
 
-pub struct System {
-    system: data::System,
-    activity: Activity,
-}
-
-fn show<'a>(cx: &'a App, found: &'a System) -> Html<'a> {
+pub fn show<'a>(cx: &'a App, found: &'a System) -> Html<'a> {
     let (system, activity) = (&found.system, &found.activity);
     let id = system.id;
     html!(cx,
@@ -30,13 +24,4 @@ fn show<'a>(cx: &'a App, found: &'a System) -> Html<'a> {
             @feed::render(KillEntity::System, id, Show::All, &activity.feed, &activity.around)
         }
     )
-}
-
-pub fn add(universe: &Universe, pages: &mut Vec<Page>) {
-    let rng = &mut Rng::new(80);
-    let found = System {
-        system: universe.systems[12].clone(),
-        activity: Activity::generate(universe, rng, 1, Show::All, false),
-    };
-    pages.push(Page::new("system", "/system/{id}", Who::Pilot, found, show));
 }

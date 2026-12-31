@@ -2,24 +2,7 @@
 
 use crate::App;
 use gaud::{Html, component, html};
-
-/// How strong the interference in a system is.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Band {
-    Low,
-    Medium,
-    High,
-}
-
-impl Band {
-    pub fn text(self) -> &'static str {
-        match self {
-            Band::Low => "low",
-            Band::Medium => "medium",
-            Band::High => "high",
-        }
-    }
-}
+pub use shared::routes::wabbit::marks::*;
 
 #[component]
 pub fn cyno_field(cx: &App) -> Html {

@@ -14,67 +14,56 @@ pub mod ship;
 pub mod system;
 pub mod wabbit;
 
-use crate::Page;
-use crate::components::{EntityStats, Totals};
-use crate::data::{Rng, Universe};
-use crate::feed::loading::{FEED_LIMIT, Feed, Recent, Show};
+use crate::App;
+use gaud::Html;
+use shared::{Page, View};
 
-/// What an entity page shows below its hero.
-pub struct Activity {
-    pub stats: EntityStats,
-    pub show: Show,
-    pub feed: Feed,
-    pub around: Recent,
-}
-
-impl Activity {
-    pub fn generate(
-        universe: &Universe,
-        rng: &mut Rng,
-        page: u32,
-        show: Show,
-        sided: bool,
-    ) -> Self {
-        let mut totals = |scale: f64| Totals {
-            ships_destroyed: (rng.unit() * 90_000.0 * scale) as u64,
-            ships_lost: (rng.unit() * 40_000.0 * scale) as u64,
-            isk_destroyed: rng.isk(13.0) * scale,
-            isk_lost: rng.isk(12.5) * scale,
-        };
-        let stats = EntityStats {
-            all_time: totals(1.0),
-            days_90: totals(0.1),
-            days_7: totals(0.01),
-        };
-
-        let losses = match show {
-            _ if !sided => 0,
-            Show::All => 35,
-            Show::Kills => 0,
-            Show::Losses => 100,
-        };
-
-        Activity {
-            stats,
-            show,
-            feed: Feed::generate(universe, rng, page, FEED_LIMIT, losses),
-            around: Recent::generate(universe, rng),
-        }
+/// Builds a page the way its handler would, without rendering it.
+pub fn show<'a>(cx: &'a App, page: &'a Page) -> Html<'a> {
+    match &page.view {
+        View::Home(home) => home::show(cx, home),
+        View::HomeFeed(home) => home::feed_only(cx, home),
+        View::KillmailPosted(id) => home::post_killmail(cx, id),
+        View::Kill(killmail) => kill::show(cx, killmail),
+        View::KillAttackers(killmail) => kill::attackers_only(cx, killmail),
+        View::Character(found) => character::show(cx, found),
+        View::CharacterFeed(found) => character::feed_only(cx, found),
+        View::Corporation(found) => corporation::show(cx, found),
+        View::Alliance(found) => alliance::show(cx, found),
+        View::Faction(found) => faction::show(cx, found),
+        View::Ship(found) => ship::show(cx, found),
+        View::Group(found) => group::show(cx, found),
+        View::System(found) => system::show(cx, found),
+        View::Region(found) => region::show(cx, found),
+        View::Search(search) => search::result_list(cx, search),
+        View::Problem(problem) => errors::error_page(cx, problem),
+        View::Map(frame) => wabbit::map_view::map_page(cx, frame),
+        View::MapSystem(found) => wabbit::map_view::system_on_map(cx, found),
+        View::History(found) => wabbit::history_list::history_page(cx, found),
+        View::Alerts(alerts) => wabbit::alert_list::alerts_page(cx, alerts),
+        View::Rulesets(data) => wabbit::ruleset_list::show(cx, data),
+        View::WebhookRefused(data) => wabbit::ruleset_list::webhook_refused(cx, data),
+        View::Ruleset(data) => wabbit::ruleset_view::show(cx, data),
+        View::RulesetChanged(data) => wabbit::ruleset_view::changed(cx, data),
+        View::Grids(shown) => wabbit::grid_list::show(cx, shown),
+        View::GridsLive(shown) => wabbit::grid_list::news(cx, shown),
+        View::GridsOrdered(shown) => wabbit::grid_list::ordered(cx, shown),
+        View::Grid(shown) => wabbit::grid_view::show(cx, shown),
+        View::GridLive(shown) => wabbit::grid_view::news(cx, shown),
+        View::ReportFailed(failed) => wabbit::grid_view::report_failed(cx, failed),
+        View::Locals(shown) => wabbit::local_list::show(cx, shown),
+        View::LocalsLive(shown) => wabbit::local_list::news(cx, shown),
+        View::Local(shown) => wabbit::local_view::show(cx, shown),
+        View::LocalLive(shown) => wabbit::local_view::news(cx, shown),
+        View::Sites(sites) => wabbit::site_list::sites_page(cx, sites),
+        View::SitesLive(sites) => wabbit::site_list::sites_live(cx, sites),
+        View::SitesTravel(refused) => wabbit::site_list::travel(cx, refused),
+        View::Clients(data) => wabbit::client_list::show(cx, data),
+        View::ClientRegistered(data) => wabbit::client_list::registered(cx, data),
+        View::Proxies(data) => wabbit::proxy_list::show(cx, data),
+        View::ProxyRefused(data) => wabbit::proxy_list::proxy_refused(cx, data),
+        View::ProxyListRefused(data) => wabbit::proxy_list::list_refused(cx, data),
+        View::Users(data) => wabbit::user_list::show(cx, data),
+        View::UserRefused(data) => wabbit::user_list::refused(cx, data),
     }
-}
-
-pub fn add(universe: &Universe, pages: &mut Vec<Page>) {
-    home::add(universe, pages);
-    kill::add(universe, pages);
-    character::add(universe, pages);
-    corporation::add(universe, pages);
-    alliance::add(universe, pages);
-    faction::add(universe, pages);
-    ship::add(universe, pages);
-    group::add(universe, pages);
-    system::add(universe, pages);
-    region::add(universe, pages);
-    search::add(universe, pages);
-    errors::add(pages);
-    wabbit::add(universe, pages);
 }

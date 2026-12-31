@@ -1,13 +1,8 @@
-use crate::{App, Page, Who, layout};
+use crate::{App, layout};
 use gaud::{Html, html};
+pub use shared::routes::errors::*;
 
-pub struct Problem {
-    status: u16,
-    heading: &'static str,
-    detail: &'static str,
-}
-
-fn error_page<'a>(cx: &'a App, problem: &'a Problem) -> Html<'a> {
+pub fn error_page<'a>(cx: &'a App, problem: &'a Problem) -> Html<'a> {
     html!(cx,
         @layout::document(problem.heading, false) {
             section class="px-4 py-16" {
@@ -19,31 +14,4 @@ fn error_page<'a>(cx: &'a App, problem: &'a Problem) -> Html<'a> {
             }
         }
     )
-}
-
-pub fn add(pages: &mut Vec<Page>) {
-    let not_found = Problem {
-        status: 404,
-        heading: "Not found",
-        detail: "Nothing on the board matches that address.",
-    };
-    let broke = Problem {
-        status: 500,
-        heading: "Something broke",
-        detail: "The board hit an unexpected error. Try again in a moment.",
-    };
-    pages.push(Page::new(
-        "not_found",
-        "any, 404",
-        Who::Pilot,
-        not_found,
-        error_page,
-    ));
-    pages.push(Page::new(
-        "server_error",
-        "any, 500",
-        Who::Anonymous,
-        broke,
-        error_page,
-    ));
 }

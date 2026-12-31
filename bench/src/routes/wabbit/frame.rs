@@ -6,41 +6,7 @@ use crate::components::{self, HEADING};
 use crate::data::{Role, System};
 use crate::{App, layout};
 use gaud::{Html, LazyText, component, html};
-
-const PAGES: [(&str, &str); 8] = [
-    ("live map", addresses::MAP),
-    ("history", addresses::HISTORY),
-    ("alerts", addresses::ALERTS),
-    ("rulesets", addresses::RULESETS),
-    ("grids", addresses::GRIDS),
-    ("local", addresses::LOCAL),
-    ("sites", addresses::SITES),
-    ("skynet clients", addresses::CLIENTS),
-];
-const ADMIN_PAGES: [(&str, &str); 2] =
-    [("proxies", addresses::PROXIES), ("users", addresses::USERS)];
-
-/// What the frame of a page needs to know about the request.
-pub struct Frame {
-    pub title: String,
-    /// The path of the request.
-    pub path: String,
-    /// An entry for each ruleset the viewer subscribes to, which is true if they want sound.
-    pub subscriptions: Vec<bool>,
-    /// Leaves out the page column.
-    pub full_width: bool,
-}
-
-impl Frame {
-    pub fn new(title: impl Into<String>, path: impl Into<String>) -> Self {
-        Frame {
-            title: title.into(),
-            path: path.into(),
-            subscriptions: vec![false, true, false],
-            full_width: false,
-        }
-    }
-}
+pub use shared::routes::wabbit::frame::*;
 
 /// Renders a document with `content` below the bar.
 #[component]
@@ -62,31 +28,14 @@ pub fn page(cx: &App, frame: &Frame, content: &Html) -> Html {
 #[component]
 fn bar(cx: &App, current: &str, subscriptions: &[bool]) -> Html {
     let admin = cx.viewer.as_ref().and_then(|viewer| viewer.wabbit_role) == Some(Role::Admin);
-    let pages = PAGES
-        .iter()
-        .chain(ADMIN_PAGES.iter().filter(move |_| admin));
-    // The link is also marked as current on subpages.
-    let marked = move |href: &str| {
-        if current == href {
-            Some("page")
-        } else if current
-            .strip_prefix(href)
-            .is_some_and(|rest| rest.starts_with('/'))
-        {
-            Some("true")
-        } else {
-            None
-        }
-    };
-
     html!(cx,
         header class="flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-line px-4 py-2" {
             h2 class=<HEADING> { "wabbit" }
             nav class="flex flex-wrap gap-x-4 font-mono text-xs" {
-                @for (name, href) in pages.clone() {
+                @for (name, href) in pages(admin) {
                     a class="text-ink-strong hover:text-accent aria-[current]:text-accent"
                         href=(href)
-                        aria-current=[marked(href)] { (name) }
+                        aria-current=[marked(current, href)] { (name) }
                 }
             }
             @desktop::status(subscriptions)

@@ -1,5 +1,5 @@
 [workspace]
-members = ["macros", "bench"]
+members = ["macros", "bench", "bench/shared"]
 
 [package]
 name = "gaud"

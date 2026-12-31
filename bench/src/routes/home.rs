@@ -1,15 +1,9 @@
 use crate::components::{self, FIELD, LABEL, SUBMIT};
-use crate::data::{Rng, Universe};
-use crate::feed::loading::{FEED_LIMIT, Feed, Recent};
-use crate::{App, Page, Who, feed, layout};
+use crate::{App, feed, layout};
 use gaud::{Html, component, html};
+pub use shared::routes::home::*;
 
-pub struct Home {
-    feed: Feed,
-    around: Recent,
-}
-
-fn show<'a>(cx: &'a App, home: &'a Home) -> Html<'a> {
+pub fn show<'a>(cx: &'a App, home: &'a Home) -> Html<'a> {
     html!(cx,
         @layout::document("Home", false) {
             h1 class="sr-only" { "etel, an EVE Online killboard" }
@@ -49,47 +43,16 @@ fn post_form(cx: &App) -> Html {
     )
 }
 
-fn feed_only<'a>(cx: &'a App, home: &'a Home) -> Html<'a> {
+pub fn feed_only<'a>(cx: &'a App, home: &'a Home) -> Html<'a> {
     html!(cx, @feed::latest_section(&home.feed))
 }
 
 /// The answer to a posted killmail, which the form swaps in.
-fn post_killmail<'a>(cx: &'a App, killmail_id: &'a u64) -> Html<'a> {
+pub fn post_killmail<'a>(cx: &'a App, killmail_id: &'a u64) -> Html<'a> {
     html!(cx, @notice(true, &format!("Queued killmail {killmail_id}.")))
 }
 
 #[component]
 fn notice(cx: &App, ok: bool, message: &str) -> Html {
     html!(cx, p."font-mono text-xs".text-kill[ok].text-loss[!ok] { (message) })
-}
-
-pub fn add(universe: &Universe, pages: &mut Vec<Page>) {
-    let rng = &mut Rng::new(10);
-    let mut home = |page| Home {
-        feed: Feed::generate(universe, rng, page, FEED_LIMIT, 0),
-        around: Recent::generate(universe, rng),
-    };
-
-    pages.push(Page::new("home", "/", Who::Anonymous, home(1), show));
-    pages.push(Page::new(
-        "home_page_7",
-        "/page/{page}",
-        Who::Pilot,
-        home(7),
-        show,
-    ));
-    pages.push(Page::new(
-        "home_feed_part",
-        "/_/home/feed",
-        Who::Anonymous,
-        home(2),
-        feed_only,
-    ));
-    pages.push(Page::new(
-        "killmail_posted",
-        "POST /killmail",
-        Who::Anonymous,
-        131_402_117,
-        post_killmail,
-    ));
 }

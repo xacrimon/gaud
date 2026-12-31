@@ -342,3 +342,57 @@ impl Recent {
         }
     }
 }
+
+/// Builds the links of a feed, both to the full page and to the partial that htmx loads.
+#[derive(Clone)]
+pub struct Links {
+    /// The page the feed is on, such as `/` or `/alliance/1`.
+    pub path: String,
+}
+
+impl Links {
+    pub fn page(&self, page: u32, show: Show) -> String {
+        // The first page has no number in its path.
+        let mut path = match page {
+            1 => self.path.clone(),
+            _ => format!("{}/page/{page}", self.path.trim_end_matches('/')),
+        };
+        if show != Show::All {
+            path.push_str("?show=");
+            path.push_str(show.value());
+        }
+        path
+    }
+
+    pub fn part(&self, page: u32, show: Show) -> String {
+        let path = if self.path == "/" {
+            "/home"
+        } else {
+            &self.path
+        };
+        match (show, page) {
+            (Show::All, 1) => format!("/_{path}/feed"),
+            (Show::All, _) => format!("/_{path}/feed?page={page}"),
+            (_, 1) => format!("/_{path}/feed?show={}", show.value()),
+            _ => format!("/_{path}/feed?show={}&page={page}", show.value()),
+        }
+    }
+}
+
+/// Returns the page number and the range of rows on the page.
+pub fn span(feed: &Feed) -> String {
+    if feed.entries.is_empty() {
+        return format!("page {}", feed.page);
+    }
+    let first = (feed.page as usize - 1) * FEED_LIMIT + 1;
+    let last = first + feed.entries.len() - 1;
+    format!("page {}, {first} to {last}", feed.page)
+}
+
+pub fn note(feed: &Feed) -> String {
+    if feed.page == 1 {
+        "newest first".to_owned()
+    } else {
+        span(feed)
+    }
+}

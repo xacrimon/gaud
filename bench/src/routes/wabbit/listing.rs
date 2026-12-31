@@ -4,8 +4,7 @@
 use crate::App;
 use crate::components::{FIELD, LABEL, SUBMIT};
 use gaud::{Html, LazyText, component, html};
-
-pub const CELL: &str = "px-4 py-1.5 text-left font-mono text-xs";
+pub use shared::routes::wabbit::listing::*;
 
 /// Renders a form whose response replaces the element with the ID `target`.
 ///
@@ -43,24 +42,6 @@ pub fn failure(cx: &App, why: &str) -> Html {
             p class="px-4 py-3 font-mono text-xs text-loss" { (why) }
         }
     )
-}
-
-/// The classes of a form above a list.
-pub const ADDING: &str = "flex flex-col gap-1.5 border-b border-line px-4 py-3";
-
-/// A form with a single text field that adds an entry to the list in `target`.
-pub struct AddForm<'a> {
-    pub post: &'a str,
-    pub target: &'a str,
-    pub name: &'a str,
-    pub title: &'a str,
-    pub placeholder: &'a str,
-    pub max_length: u32,
-    pub submit: &'a str,
-    /// See `failure`.
-    pub on_failure: &'a str,
-    /// See `posting`.
-    pub problems: &'a [u16],
 }
 
 #[component]
@@ -139,7 +120,13 @@ pub fn last(cx: &App, action: &Html) -> Html {
 ///
 /// If `confirm` is given, the user is asked to confirm it first.
 #[component]
-pub fn action(cx: &App, name: &str, post: LazyText, target: &str, confirm: Option<LazyText>) -> Html {
+pub fn action(
+    cx: &App,
+    name: &str,
+    post: LazyText,
+    target: &str,
+    confirm: Option<LazyText>,
+) -> Html {
     html!(cx,
         button."font-mono text-xs text-ink-muted"."hover:text-accent"[confirm.is_none()]."hover:text-loss"[confirm.is_some()]
             type="button"

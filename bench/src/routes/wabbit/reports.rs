@@ -2,8 +2,7 @@
 
 use crate::App;
 use gaud::{Html, component, html};
-
-pub const SITES: [&str; 2] = ["localthreat.xyz", "dscan.info"];
+pub use shared::routes::wabbit::reports::*;
 
 /// Renders a button for each site. `action` is where the form posts, which the caller only
 /// has if there is somebody to report.

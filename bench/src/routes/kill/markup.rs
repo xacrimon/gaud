@@ -1,12 +1,12 @@
 //! Renders the page of a killmail.
 
-use super::eft;
-use super::fitting::{self, Fitted};
-use super::inventory::{self, Item};
-use super::shown::{Attacker, Killmail, Party};
+use super::fitting;
 use crate::components::{self, ICON_HERO, Icon, LABEL, TAG};
 use crate::{App, fmt};
 use gaud::{Fixed, Html, component, html, text};
+use shared::routes::kill::eft;
+use shared::routes::kill::inventory::{self, Item};
+use shared::routes::kill::shown::{Attacker, Killmail, Party};
 
 // Icon sizes of item rows. The smaller one is for loaded charges.
 const ICON_ITEM: u32 = 32;
@@ -22,19 +22,7 @@ const ITEM_GRID: &str =
 
 #[component]
 pub fn render(cx: &App, killmail: &Killmail) -> Html {
-    // The items to show on the fitting wheel, including loaded charges.
-    let fitted: Vec<Fitted> = killmail
-        .items
-        .iter()
-        .filter(|item| item.slot.on_rack())
-        .map(|item| Fitted {
-            flag: item.flag,
-            name: &item.name,
-            icon: Icon::art(item.type_id, item.art),
-            dropped: item.dropped,
-            charge: item.loaded,
-        })
-        .collect();
+    let fitted = fitting::on_wheel(&killmail.items);
 
     html!(cx,
         div class="grid items-start lg:grid-cols-[minmax(0,1fr)_28rem]" {

@@ -1,55 +1,16 @@
 //! The activity feed of the home page and the entity pages, and the lists beside it.
 
-pub mod loading;
-
 use crate::components::{
     self, CHIP, CHIP_CHOICE, CHIP_CHOSEN, ICON_CARD, ICON_ROW, Icon, LABEL, TAG, TypeArt,
 };
 use crate::{App, fmt};
 use gaud::{Fixed, Html, component, html, text};
-use loading::{Entry, FEED_LIMIT, Feed, HOUR_DAYS, KillEntity, LIST_DAYS, Listed, MAX_PAGE, Party};
-use loading::{Recent, Show, Tag, TopKill};
+pub use shared::feed::*;
 
 // The columns are defined in the stylesheet since they're too long for a class name. The board
 // is used where kills and losses aren't distinguished, so it lacks that column.
 const FEED: &str = "grid items-center gap-2.5 px-4 feed-columns";
 const BOARD: &str = "grid items-center gap-2.5 px-4 board-columns";
-
-/// Builds the links of a feed, both to the full page and to the partial that htmx loads.
-#[derive(Clone)]
-struct Links {
-    /// The page the feed is on, such as `/` or `/alliance/1`.
-    path: String,
-}
-
-impl Links {
-    fn page(&self, page: u32, show: Show) -> String {
-        // The first page has no number in its path.
-        let mut path = match page {
-            1 => self.path.clone(),
-            _ => format!("{}/page/{page}", self.path.trim_end_matches('/')),
-        };
-        if show != Show::All {
-            path.push_str("?show=");
-            path.push_str(show.value());
-        }
-        path
-    }
-
-    fn part(&self, page: u32, show: Show) -> String {
-        let path = if self.path == "/" {
-            "/home"
-        } else {
-            &self.path
-        };
-        match (show, page) {
-            (Show::All, 1) => format!("/_{path}/feed"),
-            (Show::All, _) => format!("/_{path}/feed?page={page}"),
-            (_, 1) => format!("/_{path}/feed?show={}", show.value()),
-            _ => format!("/_{path}/feed?show={}&page={page}", show.value()),
-        }
-    }
-}
 
 /// Renders the feed of an entity and the lists around it.
 #[component]
@@ -182,24 +143,6 @@ fn page(cx: &App, around: &Recent, panel: Option<&Html>, feed_section: &Html) ->
             @rail(panel, around)
         }
     )
-}
-
-/// Returns the page number and the range of rows on the page.
-fn span(feed: &Feed) -> String {
-    if feed.entries.is_empty() {
-        return format!("page {}", feed.page);
-    }
-    let first = (feed.page as usize - 1) * FEED_LIMIT + 1;
-    let last = first + feed.entries.len() - 1;
-    format!("page {}, {first} to {last}", feed.page)
-}
-
-fn note(feed: &Feed) -> String {
-    if feed.page == 1 {
-        "newest first".to_owned()
-    } else {
-        span(feed)
-    }
 }
 
 /// Renders links to the first page and the pages around this one, if there is more than one.

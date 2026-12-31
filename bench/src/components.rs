@@ -3,34 +3,8 @@
 use crate::App;
 use crate::data::{Faction, Named, System};
 use crate::fmt;
-use gaud::{Buffer, Fixed, Html, LazyText, Node, Render, Text, component, html, html_to, text};
-
-// Icon sizes in CSS pixels.
-pub const ICON_HERO: u32 = 96;
-pub const ICON_CARD: u32 = 56;
-pub const ICON_ROW: u32 = 40;
-pub const ICON_LOGO: u32 = 24;
-pub const ICON_INLINE: u32 = 16;
-
-// The text field and the submit button of a small form.
-pub const FIELD: &str = "h-[30px] min-w-0 flex-1 border border-line-strong bg-bg px-2 font-mono text-xs \
-     text-ink-strong placeholder:text-ink-muted focus:border-accent focus:outline-none";
-pub const SUBMIT: &str = "h-[30px] border border-accent px-3 font-mono text-xs font-medium text-accent \
-     hover:bg-accent hover:text-bg";
-
-// Links in filters and pagers. CHIP is combined with CHIP_CHOSEN for the
-// current choice, and with CHIP_CHOICE for the others.
-pub const CHIP: &str = "border px-2 py-0.5 font-mono text-xs font-medium";
-pub const CHIP_CHOSEN: &str = "border-accent bg-accent text-bg";
-pub const CHIP_CHOICE: &str = "border-line-strong text-ink hover:border-accent hover:text-accent";
-
-// Section headings and column labels.
-pub const LABEL: &str =
-    "font-mono text-[11px] font-medium uppercase tracking-[.06em] text-ink-muted";
-pub const HEADING: &str =
-    "font-mono text-xs font-semibold uppercase tracking-[.08em] text-ink-strong";
-// Small mono tags such as SOLO or FINAL BLOW.
-pub const TAG: &str = "font-mono text-[10px] font-semibold uppercase tracking-[.06em]";
+use gaud::{Fixed, Html, LazyText, Node, Text, component, html, text};
+pub use shared::components::*;
 
 /// Renders the bar at the top of a section. What follows the heading is a
 /// `note`, then `actions`, or neither.
@@ -93,118 +67,11 @@ pub fn entity_link(cx: &App, href: LazyText, name: LazyText) -> Html {
     html!(cx, a class="text-ink-strong hover:text-accent" href=(href) { (name) })
 }
 
-/// Which image of a type to request.
-#[derive(Clone, Copy, PartialEq)]
-pub enum TypeArt {
-    Icon,
-    Bp,
-    Bpc,
-    Relic,
-    /// A 3D render, which only exists for things that can be in space.
-    Render,
+/// Returns the URL of the image to show at `px` CSS pixels.
+pub fn src(icon: Icon, px: u32) -> impl Text {
+    let src = icon.src(px);
+    text!(move "/assets/" (src.kind) "/" (src.id) "?size=" (src.size) (src.variation))
 }
-
-#[derive(Clone, Copy, PartialEq)]
-pub enum IconKind {
-    Character,
-    Corporation,
-    Alliance,
-    Type,
-}
-
-/// Artwork for an entity, served through our own image routes.
-#[derive(Clone, Copy)]
-pub struct Icon {
-    pub kind: IconKind,
-    pub id: u64,
-    pub art: TypeArt,
-}
-
-impl Icon {
-    pub fn character(id: u64) -> Self {
-        Icon {
-            kind: IconKind::Character,
-            id,
-            art: TypeArt::Icon,
-        }
-    }
-
-    pub fn corporation(id: u64) -> Self {
-        Icon {
-            kind: IconKind::Corporation,
-            id,
-            art: TypeArt::Icon,
-        }
-    }
-
-    pub fn alliance(id: u64) -> Self {
-        Icon {
-            kind: IconKind::Alliance,
-            id,
-            art: TypeArt::Icon,
-        }
-    }
-
-    pub fn of_type(id: u64) -> Self {
-        Icon::art(id, TypeArt::Icon)
-    }
-
-    pub fn art(id: u64, art: TypeArt) -> Self {
-        Icon {
-            kind: IconKind::Type,
-            id,
-            art,
-        }
-    }
-
-    /// Returns the URL of the image to show at `px` CSS pixels, which is the
-    /// smallest size that is at least 2x, or the largest one there is.
-    pub fn src(&self, px: u32) -> Src {
-        let flat = self.kind == IconKind::Type && self.art != TypeArt::Render;
-        let largest = if flat { 64 } else { 1024 };
-        let size = [32, 64, 128, 256, 512, 1024]
-            .into_iter()
-            .find(|size| px * 2 <= *size && *size <= largest)
-            .unwrap_or(largest);
-        let kind = match self.kind {
-            IconKind::Character => "characters",
-            IconKind::Corporation => "corporations",
-            IconKind::Alliance => "alliances",
-            IconKind::Type => "types",
-        };
-        let variation = match self.art {
-            TypeArt::Icon => "",
-            TypeArt::Bp => "&variation=bp",
-            TypeArt::Bpc => "&variation=bpc",
-            TypeArt::Relic => "&variation=relic",
-            TypeArt::Render => "&variation=render",
-        };
-        Src {
-            kind,
-            id: self.id,
-            size,
-            variation,
-        }
-    }
-}
-
-/// The URL of an image, which [`Icon::src`] returns.
-pub struct Src {
-    kind: &'static str,
-    id: u64,
-    size: u32,
-    variation: &'static str,
-}
-
-impl Render for Src {
-    fn render_to(&self, buf: &mut Buffer) {
-        html_to!(buf,
-            "/assets/" (self.kind) "/" (self.id) "?size=" (self.size) (self.variation)
-        );
-    }
-}
-
-impl Text for Src {}
 
 /// Renders the artwork of an entity at `px` CSS pixels.
 #[component]
@@ -212,7 +79,7 @@ pub fn icon(cx: &App, icon: Icon, px: u32) -> Html {
     html!(cx,
         img class="block shrink-0 bg-surface"
             style={ "width:" (px) "px;height:" (px) "px" }
-            src=(icon.src(px))
+            src=(src(icon, px))
             width=(px)
             height=(px)
             alt=""
@@ -377,14 +244,6 @@ pub fn facts(cx: &App, facts: &Html) -> Html {
     html!(cx, div class="flex flex-wrap gap-x-4 gap-y-1 text-xs" { (facts) })
 }
 
-/// Whether an entity can lose ships. Systems and regions can't, so they
-/// have no losses or efficiency to show.
-#[derive(Clone, Copy, PartialEq)]
-pub enum Sides {
-    Both,
-    KillsOnly,
-}
-
 /// Renders the top of an entity page. `kind` is what the entity is and its
 /// ID, and `about` is what goes below the name, which ends with `facts`.
 #[component]
@@ -412,27 +271,6 @@ pub fn hero(
             @entity_stats(stats, sides)
         }
     )
-}
-
-#[derive(Clone, Copy)]
-pub struct Totals {
-    pub ships_destroyed: u64,
-    pub ships_lost: u64,
-    pub isk_destroyed: f64,
-    pub isk_lost: f64,
-}
-
-impl Totals {
-    pub fn efficiency(&self) -> Option<f64> {
-        let total = self.isk_destroyed + self.isk_lost;
-        (total > 0.0).then(|| self.isk_destroyed / total)
-    }
-}
-
-pub struct EntityStats {
-    pub all_time: Totals,
-    pub days_90: Totals,
-    pub days_7: Totals,
 }
 
 /// Renders the stats table of `hero`, with one row for each period.

@@ -6,3 +6,4 @@ publish = false
 
 [dependencies]
 gaud = { path = ".." }
+gaud_bench_shared = { path = "shared" }
