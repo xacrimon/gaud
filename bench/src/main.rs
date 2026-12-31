@@ -1,17 +1,11 @@
-//! Times how long each page takes to build and render.
+//! Times how long each page takes to build and render, with a new scope
+//! for every time as a request would have.
 
-use gaud::{Buffer, Render};
+use gaud::{Buffer, Render, Scope};
 use gaud_bench::data::Universe;
 use gaud_bench::{App, Page, Who};
 use std::hint::black_box;
 use std::time::{Duration, Instant};
-
-/// How many times a page is rendered before its `Html` is built again.
-///
-/// A template can put more into the scope while it's rendered, which is only
-/// given back by a reset, so the render-only loop can't run on one `Html`
-/// forever.
-const RENDERS_PER_BUILD: u32 = 64;
 
 struct Options {
     list: bool,
@@ -53,7 +47,8 @@ fn options() -> Options {
     options
 }
 
-/// The scope and output of one worker, which a server would reuse for every request.
+/// What one worker of a server has. The output is reused for every request,
+/// and each request gets a scope of its own.
 struct Bench {
     apps: Vec<(Who, App)>,
     out: String,
@@ -71,7 +66,7 @@ impl Bench {
         let app = self.app(page.who);
         let start = Instant::now();
         for _ in 0..rounds {
-            app.scope.reset();
+            app.scope = Scope::new();
             out.clear();
             let mut buf = Buffer::from_string(out);
             black_box(page).build(app).render_to(&mut buf);
@@ -79,31 +74,6 @@ impl Bench {
             black_box(&out);
         }
         let took = start.elapsed();
-        self.out = out;
-        took
-    }
-
-    /// Renders the page `rounds` times and returns how long that took, without the builds.
-    fn render(&mut self, page: &Page, rounds: u32) -> Duration {
-        let mut out = std::mem::take(&mut self.out);
-        let app = self.app(page.who);
-        let mut took = Duration::ZERO;
-        let mut left = rounds;
-        while left > 0 {
-            let renders = left.min(RENDERS_PER_BUILD);
-            left -= renders;
-            app.scope.reset();
-            let html = black_box(page).build(app);
-            let start = Instant::now();
-            for _ in 0..renders {
-                out.clear();
-                let mut buf = Buffer::from_string(out);
-                black_box(&html).render_to(&mut buf);
-                out = buf.into_string();
-                black_box(&out);
-            }
-            took += start.elapsed();
-        }
         self.out = out;
         took
     }
@@ -172,32 +142,28 @@ fn main() {
     }
 
     println!(
-        "{:<34} {:>9} {:>14} {:>12} {:>9}",
-        "page", "bytes", "build+render", "render", "MB/s"
+        "{:<34} {:>9} {:>14} {:>9}",
+        "page", "bytes", "build+render", "MB/s"
     );
-    let (mut bytes, mut full, mut rendering) = (0, 0.0, 0.0);
+    let (mut bytes, mut total) = (0, 0.0);
     for page in &pages {
         let size = bench.output(page).len();
-        let both = measure(&options, |rounds| bench.build_and_render(page, rounds));
-        let render = measure(&options, |rounds| bench.render(page, rounds));
+        let took = measure(&options, |rounds| bench.build_and_render(page, rounds));
         println!(
-            "{:<34} {:>9} {:>11.0} ns {:>9.0} ns {:>9.0}",
+            "{:<34} {:>9} {:>11.0} ns {:>9.0}",
             page.name,
             size,
-            both,
-            render,
-            size as f64 / both * 1e3
+            took,
+            size as f64 / took * 1e3
         );
         bytes += size;
-        full += both;
-        rendering += render;
+        total += took;
     }
     println!(
-        "{:<34} {:>9} {:>11.0} ns {:>9.0} ns {:>9.0}",
+        "{:<34} {:>9} {:>11.0} ns {:>9.0}",
         "total",
         bytes,
-        full,
-        rendering,
-        bytes as f64 / full * 1e3
+        total,
+        bytes as f64 / total * 1e3
     );
 }
