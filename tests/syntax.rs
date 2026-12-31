@@ -337,6 +337,33 @@ fn text_is_put_together_when_it_is_rendered() {
 }
 
 #[test]
+fn text_takes_anything_with_a_display() {
+    struct Page {
+        name: String,
+        at: std::net::Ipv4Addr,
+    }
+
+    let page = &Page {
+        name: "a&b".to_owned(),
+        at: std::net::Ipv4Addr::LOCALHOST,
+    };
+    let at: LazyText = text!("//" (page.at) "/" (page.name) "?" (7) (&page.at));
+    assert_eq!(at.render(), "//127.0.0.1/a&amp;b?7127.0.0.1");
+}
+
+#[test]
+fn calls_in_a_text_are_made_when_it_is_rendered() {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    let calls = AtomicU32::new(0);
+    let next = || calls.fetch_add(1, Ordering::Relaxed) + 1;
+    let text = text!("n"(next()));
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
+    assert_eq!(rendered(text), "n1");
+    assert_eq!(rendered(text), "n2");
+}
+
+#[test]
 fn a_class_block_takes_an_if() {
     const CHIP: &str = "chip";
     let cx = &gaud::Scope::new();

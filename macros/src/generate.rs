@@ -53,19 +53,6 @@ fn static_expr(html: TokenStream) -> TokenStream {
     quote!(::gaud::Html::from_static(const { &::gaud::__private::Static::new(#html) }))
 }
 
-/// Returns an expression for an `Html` that renders `nodes`. It borrows what
-/// it uses and only lives until the end of the statement it's in.
-fn borrowed_html(nodes: &[Node]) -> TokenStream {
-    let mut generator = Generator::default();
-    generator.nodes(nodes, Context::Node);
-    if generator.code.is_empty() {
-        return static_expr(generator.tail.expr());
-    }
-
-    let code = generator.finish();
-    quote!(::gaud::__private::Record::new(|__gaud_buf: &mut ::gaud::Buffer| { #code }).html())
-}
-
 pub fn html_to(write: &Write) -> syn::Result<TokenStream> {
     if let Some(span) = first_call(&write.template.0) {
         let message = "a component can't be used in `html_to!`, which has no context to hand it";
@@ -92,6 +79,12 @@ pub fn html_to(write: &Write) -> syn::Result<TokenStream> {
 /// reference to a temporary, which lives as long as the `let` that the text
 /// is bound with.
 pub fn text(template: &TextTemplate) -> TokenStream {
+    if !template.owned
+        && let Some(pieces) = pieces(&template.nodes)
+    {
+        return quote!(&::gaud::__private::Pieces { pieces: &[#pieces] });
+    }
+
     let imports = imports();
     let mut generator = Generator::default();
     generator.nodes(&template.nodes, Context::Attribute);
@@ -104,22 +97,107 @@ pub fn text(template: &TextTemplate) -> TokenStream {
     quote!(&::gaud::TextFn(|__gaud_buf: &mut ::gaud::Buffer| { #imports #code }))
 }
 
+/// Returns the elements of a list that has the same text as `nodes`, which is
+/// a lot less code than a closure.
+///
+/// The list is made before it's rendered, so this only works if that can't be
+/// told apart, as nothing is run to get at the values.
+fn pieces(nodes: &[Node]) -> Option<TokenStream> {
+    let mut pieces = TokenStream::new();
+    let mut markup = Generator::default();
+    let push_markup = |markup: &mut Generator, pieces: &mut TokenStream| {
+        if !markup.tail.is_empty() {
+            let html = std::mem::take(&mut markup.tail).expr();
+            pieces.extend(quote!(::gaud::__private::Piece::Html(#html),));
+        }
+    };
+    for node in nodes {
+        match node {
+            Node::Text(text) => markup.text(text),
+            Node::Const(path) => markup.constant(path),
+            Node::Splice(expr) => {
+                let place = place(expr)?;
+                push_markup(&mut markup, &mut pieces);
+                pieces.extend(quote_spanned! {expr.span()=> {
+                    #[allow(unused_imports)]
+                    use ::gaud::__private::{ViaDisplayPiece as _, ViaTextPiece as _};
+                    ::gaud::__private::Attr(&(#place)).__gaud_piece()
+                },});
+            }
+            _ => return None,
+        }
+    }
+    push_markup(&mut markup, &mut pieces);
+    Some(pieces)
+}
+
+/// Returns the value that `expr` names, if it does nothing else and so isn't
+/// anything that has to be run.
+///
+/// A reference to a value is taken off, as it would be a temporary that the
+/// text can't hold on to.
+fn place(expr: &syn::Expr) -> Option<&syn::Expr> {
+    match expr {
+        syn::Expr::Path(_) | syn::Expr::Lit(_) => Some(expr),
+        syn::Expr::Field(field) => place(&field.base).map(|_| expr),
+        syn::Expr::Paren(paren) => place(&paren.expr),
+        syn::Expr::Reference(reference) => place(&reference.expr),
+        _ => None,
+    }
+}
+
 /// Returns an expression for the closure that renders the template of an
 /// `html!`, which is what a component gives as its template.
 pub fn template(fragment: &Fragment) -> syn::Result<TokenStream> {
+    let render = render(fragment)?;
+    Ok(quote!(move |__gaud_buf: &mut ::gaud::Buffer| #render))
+}
+
+/// Returns a block that renders the template of an `html!` into `__gaud_buf`.
+pub fn render(fragment: &Fragment) -> syn::Result<TokenStream> {
     let mut generator = Generator::default();
     generator.nodes(&fragment.template.0, Context::Node);
     let is_static = generator.code.is_empty();
-    let imports = imports();
     let code = generator.finish();
-    let closure = quote!(move |__gaud_buf: &mut ::gaud::Buffer| { #imports #code });
-
     match &fragment.scope {
-        // The context is what the components in the template are handed.
-        Some(scope) => Ok(quote!(match #scope { __gaud_cx => #closure })),
-        None if is_static => Ok(closure),
+        Some(scope) => Ok(with_context(scope, &code)),
+        None if is_static => Ok(quote!({ #code })),
         None => Err(no_scope()),
     }
+}
+
+/// Returns a block with `code` in it, where components are handed `scope`.
+fn with_context(scope: &syn::Expr, code: &TokenStream) -> TokenStream {
+    let imports = imports();
+    quote!({ match #scope { __gaud_cx => { #imports #code } } })
+}
+
+/// The code of a template in two halves, for before and after its block.
+pub struct Halves {
+    pub before: TokenStream,
+    /// This only pushes markup, and there may be none.
+    pub after: Option<TokenStream>,
+}
+
+/// Splits a template at the splice of `block`.
+///
+/// Returns `None` if that's inside of any control flow, or if there's anything
+/// dynamic after it.
+pub fn halves(fragment: &Fragment, block: &syn::Ident) -> Option<Halves> {
+    let mut generator = Generator {
+        split_at: Some(block),
+        ..Generator::default()
+    };
+    generator.nodes(&fragment.template.0, Context::Node);
+    let before = generator.before.take()?;
+    if !generator.code.is_empty() {
+        return None;
+    }
+    let after = generator.finish();
+    Some(Halves {
+        before: with_context(fragment.scope.as_ref()?, &before),
+        after: (!after.is_empty()).then_some(after),
+    })
 }
 
 fn no_scope() -> syn::Error {
@@ -156,18 +234,16 @@ fn first_call_in_if(conditional: &If) -> Option<Span> {
 fn imports() -> TokenStream {
     quote! {
         #[allow(unused_imports)]
-        use ::gaud::__private::{
-            ViaDisplay as _, ViaRender as _, ViaText as _, ViaTextDisplay as _, ViaValue as _,
-        };
+        use ::gaud::__private::via::*;
     }
 }
 
-/// Returns the path of the function that gives the template of `component`,
-/// which is the one that `#[component]` adds next to it.
-pub fn template_of(component: &syn::Path) -> syn::Path {
+/// Returns the path of one of the functions that `#[component]` adds next to
+/// `component`.
+fn hidden(what: &str, component: &syn::Path) -> syn::Path {
     let mut path = component.clone();
     if let Some(last) = path.segments.last_mut() {
-        last.ident = quote::format_ident!("__gaud_component_{}", last.ident);
+        last.ident = quote::format_ident!("__gaud_{what}_{}", last.ident);
     }
     path
 }
@@ -248,17 +324,25 @@ impl Markup {
 /// Static HTML piles up in `tail` and is only turned into a push when code
 /// has to go after it, so that neighbouring pieces end up in one literal.
 #[derive(Default)]
-struct Generator {
+struct Generator<'a> {
     code: TokenStream,
     tail: Markup,
+    /// The parameter for the block of a component, whose splice is where the
+    /// template is split.
+    split_at: Option<&'a syn::Ident>,
+    /// The code from before that splice, once it was reached.
+    before: Option<TokenStream>,
     /// Whether the code is put where a splice can leave the function it's
     /// in, which isn't so for the closure of an `html!`.
     can_leave: bool,
 }
 
-impl Generator {
+impl<'a> Generator<'a> {
     /// Returns a generator for code that's nested in what this one makes.
-    fn nested(&self) -> Generator {
+    ///
+    /// It doesn't split the template, as the halves of that would be cut off
+    /// in the middle of what this is nested in.
+    fn nested(&self) -> Generator<'a> {
         Generator {
             can_leave: self.can_leave,
             ..Generator::default()
@@ -331,6 +415,12 @@ impl Generator {
         match node {
             Node::Text(text) => self.text(text),
             Node::Const(path) => self.constant(path),
+            Node::Splice(syn::Expr::Path(path))
+                if self.split_at.is_some() && path.path.get_ident() == self.split_at =>
+            {
+                self.flush();
+                self.before = Some(std::mem::take(&mut self.code));
+            }
             Node::Splice(expr) => {
                 let fuse = self.fuses(expr);
                 self.splice(expr, expr.span(), context, Pass::of(expr), fuse);
@@ -423,23 +513,33 @@ impl Generator {
         }
     }
 
-    /// Generates code that renders a `#[component]` in place. That's a call
-    /// to the function which gives its template, and then one to render it.
+    /// Generates code that renders a `#[component]` in place, which is a call
+    /// to the function that does so.
+    ///
+    /// A block goes to a function that renders the component around it. If
+    /// there's nothing dynamic in it, it's passed as an `Html` like any other
+    /// argument, since that's only a pointer to a constant.
     fn call(&mut self, call: &Call) {
-        let template = template_of(&call.component);
-        let receiver = call.receiver.iter();
-        let args = call.args.iter();
-        let children = call.children.as_ref().map(|children| {
-            let html = borrowed_html(&children.0);
-            quote_spanned!(call.span=> ::gaud::__private::FromBlock::from_block(&#html))
-        });
+        let (receiver, args) = (call.receiver.iter(), call.args.iter());
+        let (mut what, mut last) = ("component", None);
+        if let Some(children) = &call.children {
+            let mut block = Generator::default();
+            block.nodes(&children.0, Context::Node);
+            last = Some(if block.code.is_empty() {
+                let html = static_expr(block.tail.expr());
+                quote_spanned!(call.span=> ::gaud::__private::FromBlock::from_block(&#html),)
+            } else {
+                what = "takes_a_block";
+                let block = block.finish();
+                quote!(|__gaud_buf: &mut ::gaud::Buffer| { #block },)
+            });
+        }
+        let function = hidden(what, &call.component);
         self.code(quote_spanned! {call.span=>
-            ::gaud::__private::call(
-                &#(#receiver .)* #template(
-                    ::gaud::__private::Hand::hand(__gaud_cx),
-                    #(#args,)*
-                    #children
-                ),
+            #(#receiver .)* #function(
+                ::gaud::__private::Hand::hand(__gaud_cx),
+                #(#args,)*
+                #last
                 __gaud_buf,
             );
         });
@@ -521,7 +621,7 @@ impl Generator {
 
     /// Runs `f` to generate code that only runs if `condition` holds, or
     /// always when there's none.
-    fn conditional(&mut self, condition: Option<&syn::Expr>, f: impl FnOnce(&mut Generator)) {
+    fn conditional(&mut self, condition: Option<&syn::Expr>, f: impl FnOnce(&mut Generator<'a>)) {
         let Some(condition) = condition else {
             return f(self);
         };

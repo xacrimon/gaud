@@ -77,14 +77,24 @@ pub use buffer::Buffer;
 /// `body.by_ref()`. To get an `Html`, it's called like
 /// the function it is, as `card(cx, "..", body)`.
 ///
+/// The block is what the last parameter is given if that's written as an
+/// `Html`, a `&Html` or an `Option` of either, so not as an alias of one.
+///
 /// The statements of the body run when the component is called, and only
 /// the template is left for when it's rendered. A method that takes `self`
 /// or `&self` can be a component, and is used as `@table.row(..)`. So can
 /// an `async` function, but only to get an `Html` from, as a template can't
 /// wait for one.
 ///
+/// All of the lifetimes that are left out being the same one is a problem for
+/// a type whose lifetime can't be shortened, such as a struct with a
+/// `Mutex<&str>` in it. That has to be named in a component that takes an
+/// `Html` as well, like `fn log<'l>(cx: &Scope, log: &Log<'l>, body: &Html)`.
+///
 /// Using `@name(..)` on a function that isn't a component gives an error
-/// about there being no `__gaud_component_name`.
+/// about there being no `__gaud_component_name`. If it's
+/// `__gaud_takes_a_block_name` that's missing, the component doesn't take the
+/// block it was given.
 pub use gaud_macros::component;
 /// Builds an [`Html`] from a template, as `html!(scope, ..)`.
 ///
@@ -185,6 +195,7 @@ impl<T: Context + ?Sized> Context for &T {
 pub mod __private {
     pub use crate::constant::{Part, join, joined_len, joined_str};
     pub use crate::html::{Record, Static, call};
+    pub use crate::render::{Piece, Pieces};
     use crate::{Buffer, Context, Html, Render, Scope, Text};
     use alloc::string::String;
     use core::fmt::Display;
@@ -250,6 +261,12 @@ pub mod __private {
         fn from_block(html: &'a Html<'a>) -> Self {
             Some(html.by_ref())
         }
+    }
+
+    /// The traits that a template calls methods through, which it imports
+    /// all of.
+    pub mod via {
+        pub use super::{ViaDisplay, ViaRender, ViaText, ViaTextDisplay, ViaValue};
     }
 
     // The traits of each group share their method names, which the macro
@@ -357,6 +374,29 @@ pub mod __private {
         #[inline]
         fn __gaud_attr_after(&mut self, buf: &mut Buffer, html: &str) {
             buf.push_display_after(html, &self.0);
+        }
+    }
+
+    // These two pick what a value in a `text!` is kept as in the same way.
+    pub trait ViaTextPiece<'a> {
+        fn __gaud_piece(&self) -> Piece<'a>;
+    }
+
+    impl<'a, T: Text + Sync> ViaTextPiece<'a> for Attr<&'a T> {
+        #[inline]
+        fn __gaud_piece(&self) -> Piece<'a> {
+            Piece::Text(self.0)
+        }
+    }
+
+    pub trait ViaDisplayPiece<'a> {
+        fn __gaud_piece(&mut self) -> Piece<'a>;
+    }
+
+    impl<'a, T: Display + Sync> ViaDisplayPiece<'a> for Attr<&'a T> {
+        #[inline]
+        fn __gaud_piece(&mut self) -> Piece<'a> {
+            Piece::Display(self.0)
         }
     }
 }

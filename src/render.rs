@@ -122,6 +122,34 @@ pub trait Integer: Copy {
 /// passed as well, with a `&` in front of it.
 pub type LazyText<'a> = &'a (dyn Text + Sync + 'a);
 
+/// A part of the text of a [`text!`](crate::text).
+pub enum Piece<'a> {
+    /// Text that's escaped already.
+    Html(&'static str),
+    Text(&'a (dyn Text + Sync)),
+    Display(&'a (dyn fmt::Display + Sync)),
+}
+
+/// What [`text!`](crate::text) makes if it only names values. That's a list
+/// and not a closure, so all of them share the code to render it.
+pub struct Pieces<'a> {
+    pub pieces: &'a [Piece<'a>],
+}
+
+impl Render for Pieces<'_> {
+    fn render_to(&self, buf: &mut Buffer) {
+        for piece in self.pieces {
+            match piece {
+                Piece::Html(html) => buf.push_unescaped(html),
+                Piece::Text(text) => text.render_to(buf),
+                Piece::Display(value) => buf.push_display(value),
+            }
+        }
+    }
+}
+
+impl Text for Pieces<'_> {}
+
 /// What [`text!`](crate::text) makes, which a function returns as an
 /// `impl Text`.
 #[derive(Clone, Copy)]

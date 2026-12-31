@@ -157,6 +157,36 @@ fn statements_run_once_when_the_component_is_called() {
     assert_eq!(in_place.render(), "3:B");
 }
 
+/// This has no statements, but what it's given can't be handed out twice.
+#[component]
+fn joined(cx: &Scope, words: Vec<String>, end: String) -> Html {
+    html!(cx, @for word in &words { (word) " " } (end))
+}
+
+/// What's in the template is still run every time it's rendered.
+#[component]
+fn numbered(cx: &Scope, calls: &AtomicU32) -> Html {
+    html!(cx, "n"(calls.fetch_add(1, Ordering::Relaxed)))
+}
+
+#[test]
+fn a_component_without_statements_works_as_before() {
+    let cx = &Scope::new();
+    let html = joined(cx, vec!["a".to_owned(), "b".to_owned()], "c".to_owned());
+    assert_eq!(html.render(), "a b c");
+    assert_eq!(html.render(), "a b c");
+    assert_eq!(
+        html!(cx, @joined(vec!["a".to_owned()], String::new())).render(),
+        "a ",
+    );
+
+    let calls = AtomicU32::new(0);
+    let html = numbered(cx, &calls);
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
+    assert_eq!(html.render(), "n0");
+    assert_eq!(html.render(), "n1");
+}
+
 #[component]
 fn status(cx: &Scope, code: u16, mut retries: u8) -> Html {
     if code == 404 {
@@ -232,6 +262,31 @@ fn recursion_lifetimes_and_generics() {
     assert_eq!(page.render(), format!("{CARD}Lyra &lt;3,5x"));
 }
 
+#[test]
+fn a_lifetime_that_cant_be_shortened_can_be_named() {
+    use std::sync::Mutex;
+
+    struct Log<'l>(Mutex<Vec<&'l str>>);
+
+    #[component]
+    fn twice<'l>(cx: &Scope, log: &Log<'l>, body: &Html) -> Html {
+        html!(cx, (log.0.lock().unwrap().len())(body)(body))
+    }
+
+    #[component]
+    fn owned<'l>(cx: &Scope, log: &Log<'l>, body: Html) -> Html {
+        html!(cx, (log.0.lock().unwrap().len())(body))
+    }
+
+    let cx = &Scope::new();
+    let log = &Log(Mutex::new(vec!["x"]));
+    let body = html!(cx, (2));
+    assert_eq!(twice(cx, log, &body).render(), "122");
+    assert_eq!(html!(cx, @twice(log) { (3) }).render(), "133");
+    assert_eq!(owned(cx, log, body).render(), "12");
+    assert_eq!(html!(cx, @owned(log) { (3) }).render(), "13");
+}
+
 struct App {
     scope: Scope,
     user: String,
@@ -287,6 +342,16 @@ impl Table {
     fn all(&self, cx: &Scope) -> Html {
         html! { cx, table { @for index in 0..self.rows.len() { @self.row(index) } } }
     }
+
+    #[component]
+    fn around(&self, cx: &Scope, body: &Html) -> Html {
+        html!(cx, table title=(self.rows.len()) { (body) })
+    }
+
+    #[component]
+    fn last(self, cx: &Scope) -> Html {
+        html!(cx, @if let Some(item) = self.rows.last() { (item.name) })
+    }
 }
 
 #[test]
@@ -300,6 +365,112 @@ fn methods() {
         table.row(cx, 0).render(),
         "<tr><td>0</td><td>Lyra &lt;3</td></tr>"
     );
+    assert_eq!(
+        html!(cx, @table.around { @table.row(0) }).render(),
+        "<table title=\"1\"><tr><td>0</td><td>Lyra &lt;3</td></tr></table>",
+    );
+
+    let last = Table { rows: vec![item()] }.last(cx);
+    assert_eq!(last.render(), last.render());
+    let table = || Table { rows: vec![item()] };
+    let given = html!(cx, @let table = table(); (table.last(cx)));
+    assert_eq!(given.render(), "Lyra &lt;3");
+}
+
+/// The block of each of these goes somewhere else in the template.
+mod blocks {
+    use gaud::{Html, Scope, component, html};
+    use std::fmt::Display;
+
+    #[component]
+    pub fn first(cx: &Scope, block: &Html) -> Html {
+        html!(cx, (block) hr;)
+    }
+
+    #[component]
+    pub fn last(cx: &Scope, n: u32, block: Option<Html>) -> Html {
+        html!(cx, (n)(block))
+    }
+
+    #[component]
+    pub fn only(cx: &Scope, block: Html) -> Html {
+        html!(cx, (block))
+    }
+
+    #[component]
+    pub fn before_a_value(cx: &Scope, n: u32, block: &Html) -> Html {
+        html!(cx, p { (block) } (n))
+    }
+
+    #[component]
+    pub fn twice(cx: &Scope, block: &Html) -> Html {
+        html!(cx, i { (block) } b { (block) })
+    }
+
+    #[component]
+    pub fn if_wide(cx: &Scope, wide: bool, block: &Html) -> Html {
+        html!(cx, @if wide { div { (block) } } @else { (block) })
+    }
+
+    #[component]
+    pub fn after_a_statement(cx: &Scope, n: u32, block: Html) -> Html {
+        let n = n + 1;
+        html!(cx, (n) p { (block) })
+    }
+
+    #[component]
+    pub fn after_a_let(cx: &Scope, n: u32, block: &Html) -> Html {
+        html!(cx, @let n = n + 1; (n) p { (block) })
+    }
+
+    #[component]
+    pub fn generic<T: Display + Send + Sync>(cx: &Scope, value: &T, block: &Html) -> Html {
+        html!(cx, (value) p { (block) })
+    }
+
+    #[component]
+    pub fn early(cx: &Scope, wide: bool, block: &Html) -> Html {
+        if !wide {
+            return html!(cx, "narrow");
+        }
+        html!(cx, p { (block) })
+    }
+}
+
+#[test]
+fn a_block_goes_where_the_template_puts_it() {
+    let cx = &Scope::new();
+    let n = 7;
+    let page = html!(cx,
+        @blocks::first { (n) } "|"
+        @blocks::last(1) { (n) } "|"
+        @blocks::only { (n) "!" } "|"
+        @blocks::before_a_value(1) { (n) } "|"
+        @blocks::twice { (n) } "|"
+        @blocks::if_wide(true) { (n) } @blocks::if_wide(false) { (n) } "|"
+        @blocks::after_a_statement(1) { (n) } "|"
+        @blocks::after_a_let(1) { (n) } "|"
+        @blocks::generic(&"x") { (n) } @blocks::generic(&1) { (n) } "|"
+        @blocks::early(true) { (n) } @blocks::early(false) { (n) } "|"
+        @blocks::only { @blocks::last(2) { @blocks::twice { (n) } } }
+    );
+    assert_eq!(
+        page.render(),
+        "7<hr>|17|7!|<p>7</p>1|<i>7</i><b>7</b>|<div>7</div>7|2<p>7</p>|2<p>7</p>|\
+         x<p>7</p>1<p>7</p>|<p>7</p>narrow|2<i>7</i><b>7</b>",
+    );
+
+    // The same goes for blocks that are given as a value, and for those of
+    // a component that's called for its `Html`.
+    let block = || html!(cx, (n));
+    assert_eq!(
+        html!(cx, @blocks::first(&block()) @blocks::last(1, None) @blocks::only(block())).render(),
+        "7<hr>17",
+    );
+    let block = block();
+    assert_eq!(blocks::first(cx, &block).render(), "7<hr>");
+    let last = blocks::last(cx, 1, Some(html!(cx, (n))));
+    assert_eq!((last.render(), last.render()), ("17".into(), "17".into()));
 }
 
 #[component]
@@ -373,12 +544,28 @@ mod names_html_only_as_what_it_returns {
     }
 }
 
+/// The same goes for the macro, in a component that's rendered around a block.
+mod uses_html_only_around_a_block {
+    #![deny(unused_imports)]
+
+    use gaud::{Html, Scope, component, html};
+
+    #[component]
+    pub fn quote(cx: &Scope, body: &Html) -> Html {
+        html!(cx, q { (body) })
+    }
+}
+
 #[test]
 fn the_return_type_is_a_use_of_the_import() {
     let cx = &Scope::new();
     assert_eq!(
         names_html_only_as_what_it_returns::rule(cx).render(),
         "<hr>"
+    );
+    assert_eq!(
+        html!(cx, @uses_html_only_around_a_block::quote { (1) }).render(),
+        "<q>1</q>",
     );
 }
 

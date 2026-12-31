@@ -50,7 +50,7 @@ pub fn component(args: TokenStream, input: TokenStream) -> TokenStream {
         let err = syn::Error::new(proc_macro2::Span::call_site(), "`component` takes nothing");
         return err.to_compile_error().into();
     }
-    match syn::parse::<syn::ItemFn>(input).and_then(component::expand) {
+    match syn::parse::<component::Component>(input).and_then(component::expand) {
         Ok(code) => code,
         Err(err) => err.to_compile_error(),
     }
