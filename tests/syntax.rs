@@ -189,3 +189,36 @@ fn calls_are_spliced_by_value() {
     assert_eq!(page.body.render(), "<b>a &amp; b</b>");
     assert_eq!(text, "x<y");
 }
+
+mod marks {
+    pub const TAG: &str = "rounded px-1";
+}
+
+#[test]
+fn constants_are_joined_with_the_markup() {
+    const CELL: &str = "px-3 py-2";
+    const NOTE: &str = "a < b & \"c\"";
+    const ID: &str = "total";
+
+    // With nothing else in it, the template is one constant string.
+    let cell = html!(td.<CELL>.text-right #<ID> title=<NOTE> { <NOTE> " é " <marks::TAG> });
+    assert_eq!(
+        cell.render(),
+        "<td class=\"px-3 py-2 text-right\" id=\"total\" \
+         title=\"a &lt; b &amp; &quot;c&quot;\">a &lt; b &amp; &quot;c&quot; é rounded px-1</td>",
+    );
+
+    let cx = &Scope::new();
+    let (n, wide) = (7, true);
+    let row = html!(cx,
+        tr.<CELL>[wide].<marks::TAG>[!wide] {
+            td class={ <CELL> " n-" (n) " " <marks::TAG> } { <NOTE> (n) <ID> }
+            @if wide { <ID> }
+        }
+    );
+    assert_eq!(
+        row.render(),
+        "<tr class=\"px-3 py-2\"><td class=\"px-3 py-2 n-7 rounded px-1\">\
+         a &lt; b &amp; &quot;c&quot;7total</td>total</tr>",
+    );
+}

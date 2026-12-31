@@ -10,7 +10,7 @@ pub fn html(fragment: &Fragment) -> syn::Result<TokenStream> {
 
     let scope = fragment.scope.as_ref();
     if generator.code.is_empty() {
-        let html = static_html(&generator.tail);
+        let html = static_expr(generator.tail.expr());
         // The scope is still used, so that it isn't an unused variable in a
         // component that happens to have nothing dynamic in it.
         let scope = scope.into_iter();
@@ -45,6 +45,11 @@ fn scope_of() -> TokenStream {
 
 /// Returns an expression for an `Html` of a constant string.
 pub fn static_html(html: &str) -> TokenStream {
+    static_expr(quote!(#html))
+}
+
+/// Does what [`static_html`] does for an expression that's a constant string.
+fn static_expr(html: TokenStream) -> TokenStream {
     quote!(::gaud::Html::from_static(const { &::gaud::__private::Static::new(#html) }))
 }
 
@@ -54,7 +59,7 @@ fn borrowed_html(nodes: &[Node]) -> TokenStream {
     let mut generator = Generator::default();
     generator.nodes(nodes, Context::Node);
     if generator.code.is_empty() {
-        return static_html(&generator.tail);
+        return static_expr(generator.tail.expr());
     }
 
     let code = generator.finish();
@@ -120,7 +125,7 @@ fn first_call(nodes: &[Node]) -> Option<Span> {
         Node::If(conditional) => first_call_in_if(conditional),
         Node::For(For { body, .. }) | Node::While(While { body, .. }) => first_call(&body.0),
         Node::Match(Match { arms, .. }) => arms.iter().find_map(|arm| first_call(&arm.body.0)),
-        Node::Doctype | Node::Text(_) | Node::Splice(_) | Node::Let(_) => None,
+        Node::Doctype | Node::Text(_) | Node::Splice(_) | Node::Const(_) | Node::Let(_) => None,
     })
 }
 
@@ -171,6 +176,56 @@ impl Pass {
     }
 }
 
+/// Markup that's known when the template is compiled.
+#[derive(Default)]
+struct Markup(Vec<Piece>);
+
+enum Piece {
+    Html(String),
+    /// A `&str` constant, which is escaped when it's joined with the rest.
+    Const(syn::ExprPath),
+}
+
+impl Markup {
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn push_str(&mut self, html: &str) {
+        match self.0.last_mut() {
+            _ if html.is_empty() => {}
+            Some(Piece::Html(last)) => last.push_str(html),
+            _ => self.0.push(Piece::Html(html.to_owned())),
+        }
+    }
+
+    /// Returns an expression for the markup as a `&'static str`.
+    fn expr(&self) -> TokenStream {
+        if let [] | [Piece::Html(_)] = &*self.0 {
+            let html = match self.0.first() {
+                Some(Piece::Html(html)) => html.as_str(),
+                _ => "",
+            };
+            return quote!(#html);
+        }
+        // The constants are only known to the compiler, so the pieces are
+        // joined by functions that it runs.
+        let parts = self.0.iter().map(|piece| match piece {
+            Piece::Html(html) => quote!(::gaud::__private::Part::Html(#html)),
+            Piece::Const(path) => {
+                quote_spanned!(path.span()=> ::gaud::__private::Part::Text(#path))
+            }
+        });
+        quote!({
+            const __GAUD_PARTS: &[::gaud::__private::Part] = &[#(#parts),*];
+            const __GAUD_JOINED: [u8; ::gaud::__private::joined_len(__GAUD_PARTS)] =
+                ::gaud::__private::join(__GAUD_PARTS);
+            const __GAUD_HTML: &str = ::gaud::__private::joined_str(&__GAUD_JOINED);
+            __GAUD_HTML
+        })
+    }
+}
+
 /// Collects the statements that render a list of nodes.
 ///
 /// Static HTML piles up in `tail` and is only turned into a push when code
@@ -178,7 +233,7 @@ impl Pass {
 #[derive(Default)]
 struct Generator {
     code: TokenStream,
-    tail: String,
+    tail: Markup,
     /// Whether the code is put where a splice can leave the function it's
     /// in, which isn't so for the closure of an `html!`.
     can_leave: bool,
@@ -215,15 +270,21 @@ impl Generator {
     }
 
     fn text(&mut self, text: &str) {
+        let mut html = String::new();
         for c in text.chars() {
             match c {
-                '&' => self.tail.push_str("&amp;"),
-                '<' => self.tail.push_str("&lt;"),
-                '>' => self.tail.push_str("&gt;"),
-                '"' => self.tail.push_str("&quot;"),
-                c => self.tail.push(c),
+                '&' => html.push_str("&amp;"),
+                '<' => html.push_str("&lt;"),
+                '>' => html.push_str("&gt;"),
+                '"' => html.push_str("&quot;"),
+                c => html.push(c),
             }
         }
+        self.tail.push_str(&html);
+    }
+
+    fn constant(&mut self, path: &syn::ExprPath) {
+        self.tail.0.push(Piece::Const(path.clone()));
     }
 
     fn code(&mut self, code: TokenStream) {
@@ -233,7 +294,7 @@ impl Generator {
 
     fn flush(&mut self) {
         if !self.tail.is_empty() {
-            let html = std::mem::take(&mut self.tail);
+            let html = std::mem::take(&mut self.tail).expr();
             self.code.extend(quote!(__gaud_buf.push_unescaped(#html);));
         }
     }
@@ -253,6 +314,7 @@ impl Generator {
         match node {
             Node::Doctype => self.html("<!DOCTYPE html>"),
             Node::Text(text) => self.text(text),
+            Node::Const(path) => self.constant(path),
             Node::Splice(expr) => {
                 let fuse = self.fuses(expr);
                 self.splice(expr, expr.span(), context, Pass::of(expr), fuse);
@@ -317,7 +379,8 @@ impl Generator {
             Pass::Owned => quote_spanned!(span=> #expr),
         };
         let html = std::mem::take(&mut self.tail);
-        self.code.extend(match (context, html.is_empty()) {
+        let (html, no_html) = (html.expr(), html.is_empty());
+        self.code.extend(match (context, no_html) {
             (Context::Node, true) => quote_spanned! {span=>
                 ::gaud::__private::Node(#value).__gaud_node(__gaud_buf);
             },
@@ -336,6 +399,7 @@ impl Generator {
     fn value(&mut self, value: &Value) {
         match value {
             Value::Static(text) => self.text(text),
+            Value::Const(path) => self.constant(path),
             Value::Dynamic(expr) => {
                 let fuse = self.fuses(expr);
                 self.splice(expr, expr.span(), Context::Attribute, Pass::Borrowed, fuse);

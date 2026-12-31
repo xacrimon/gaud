@@ -44,6 +44,7 @@
 extern crate alloc;
 
 mod buffer;
+mod constant;
 mod html;
 mod render;
 mod scope;
@@ -80,6 +81,17 @@ pub use buffer::Buffer;
 /// about there being no `__gaud_component_name`.
 pub use gaud_macros::component;
 /// Builds an [`Html`] from a template, as `html!(scope, ..)`.
+///
+/// A `&str` constant is put in with `<NAME>` where a `(name)` could be. It's
+/// escaped like any other text, but that's done when the template is
+/// compiled, and it ends up as part of the markup around it:
+///
+/// ```
+/// # use gaud::html;
+/// const CELL: &str = "px-3 py-2";
+/// let cell = html!(td class={ <CELL> " text-right" } { "7" });
+/// assert_eq!(cell.render(), "<td class=\"px-3 py-2 text-right\">7</td>");
+/// ```
 pub use gaud_macros::html;
 /// Renders a template into a [`Buffer`], as `html_to!(buf, ..)`.
 pub use gaud_macros::html_to;
@@ -126,6 +138,7 @@ impl<T: Context + ?Sized> Context for &T {
 
 #[doc(hidden)]
 pub mod __private {
+    pub use crate::constant::{Part, join, joined_len, joined_str};
     pub use crate::html::{Record, Static, call};
     use crate::{Buffer, Context, Html, Render, Scope, Text};
     use alloc::string::String;

@@ -5,7 +5,9 @@ use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
-use syn::{Error, Expr, Ident, LitFloat, LitInt, LitStr, Local, Pat, Path, Result, Stmt, Token};
+use syn::{
+    Error, Expr, ExprPath, Ident, LitFloat, LitInt, LitStr, Local, Pat, Path, Result, Stmt, Token,
+};
 use syn::{braced, bracketed, parenthesized, token};
 
 /// Where a node is, which decides what's allowed there and how splices are
@@ -38,6 +40,8 @@ pub enum Node {
     Text(String),
     /// `(expr)`
     Splice(Expr),
+    /// `<CONSTANT>`
+    Const(ExprPath),
     /// `{ .. }`
     Block(Block),
     Element(Element),
@@ -62,7 +66,7 @@ pub struct Element {
     pub children: Option<Block>,
 }
 
-/// `.name` or `.name[toggle]`
+/// `.name`, `.(expr)` or `.<CONSTANT>`, with a `[toggle]` after it or not
 pub struct Class {
     pub value: Value,
     pub toggle: Option<Expr>,
@@ -71,6 +75,8 @@ pub struct Class {
 pub enum Value {
     Static(String),
     Dynamic(Expr),
+    /// `<CONSTANT>`
+    Const(ExprPath),
 }
 
 pub struct Attribute {
@@ -83,7 +89,7 @@ pub enum AttributeKind {
     Empty,
     /// `name[condition]`
     Toggle(Expr),
-    /// `name="value"` or `name=(expr)`
+    /// `name="value"`, `name=(expr)` or `name=<CONSTANT>`
     Value(Value),
     /// `name={ "a" (b) }`
     Concat(Block),
@@ -189,6 +195,8 @@ fn node(input: ParseStream, context: Context) -> Result<Node> {
         Ok(Node::Text(input.parse::<LitStr>()?.value()))
     } else if input.peek(token::Paren) {
         parenthesized_expr(input).map(Node::Splice)
+    } else if input.peek(Token![<]) {
+        constant(input).map(Node::Const)
     } else if input.peek(token::Brace) {
         block(input, context).map(Node::Block)
     } else if input.peek(Token![@]) {
@@ -204,9 +212,11 @@ fn node(input: ParseStream, context: Context) -> Result<Node> {
     } else if in_node && (peek_name(input) || input.peek(Token![.]) || input.peek(Token![#])) {
         input.parse().map(Node::Element)
     } else if in_node {
-        Err(input.error("expected an element, a string literal, `(..)`, `{..}` or `@`"))
+        Err(input.error("expected an element, a string literal, `(..)`, `<..>`, `{..}` or `@`"))
     } else {
-        Err(input.error("expected a string literal, `(..)`, `{..}` or `@` in an attribute value"))
+        Err(input.error(
+            "expected a string literal, `(..)`, `<..>`, `{..}` or `@` in an attribute value",
+        ))
     }
 }
 
@@ -220,6 +230,18 @@ fn parenthesized_expr(input: ParseStream) -> Result<Expr> {
     let content;
     parenthesized!(content in input);
     content.parse()
+}
+
+/// Parses a `<CONSTANT>`. Only a path can be in it, as the `>` after any
+/// other expression would be read as a comparison.
+fn constant(input: ParseStream) -> Result<ExprPath> {
+    input.parse::<Token![<]>()?;
+    let path = input.parse()?;
+    if !input.peek(Token![>]) {
+        return Err(input.error("expected `>` after the path of a constant"));
+    }
+    input.parse::<Token![>]>()?;
+    Ok(path)
 }
 
 fn bracketed_expr(input: ParseStream) -> Result<Option<Expr>> {
@@ -451,13 +473,15 @@ impl Parse for Element {
 fn shorthand(input: ParseStream) -> Result<(Value, bool)> {
     if input.peek(token::Paren) {
         Ok((Value::Dynamic(parenthesized_expr(input)?), false))
+    } else if input.peek(Token![<]) {
+        Ok((Value::Const(constant(input)?), false))
     } else if input.peek(LitStr) {
         Ok((Value::Static(input.parse::<LitStr>()?.value()), false))
     } else {
         let name = name(
             input,
             NameKind::Class,
-            "expected a name, a string literal or `(..)`",
+            "expected a name, a string literal, `(..)` or `<..>`",
         )?;
         Ok((Value::Static(name.text), name.dot_taken))
     }
@@ -494,12 +518,15 @@ impl Parse for Attribute {
                 AttributeKind::Value(Value::Static(number.base10_digits().to_owned()))
             } else if input.peek(token::Paren) {
                 AttributeKind::Value(Value::Dynamic(parenthesized_expr(input)?))
+            } else if input.peek(Token![<]) {
+                AttributeKind::Value(Value::Const(constant(input)?))
             } else if input.peek(token::Brace) {
                 AttributeKind::Concat(block(input, Context::Attribute)?)
             } else if let Some(option) = bracketed_expr(input)? {
                 AttributeKind::Optional(option)
             } else {
-                let message = "expected a string literal, `(..)`, `{..}` or `[..]` as the value";
+                let message =
+                    "expected a string literal, `(..)`, `<..>`, `{..}` or `[..]` as the value";
                 return Err(input.error(message));
             }
         } else if let Some(condition) = bracketed_expr(input)? {
