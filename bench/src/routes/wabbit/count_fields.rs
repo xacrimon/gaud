@@ -4,7 +4,7 @@ use super::filter_fields;
 use super::filters::Mistakes;
 use crate::App;
 use crate::components::FIELD;
-use gaud::{component, html};
+use gaud::{Html, component, html};
 
 const MAX_TYPED: u32 = 20;
 

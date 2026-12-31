@@ -1,7 +1,7 @@
 //! The buttons that report who is at a place to the sites that pilots use to share that.
 
 use crate::App;
-use gaud::{component, html};
+use gaud::{Html, component, html};
 
 pub const SITES: [&str; 2] = ["localthreat.xyz", "dscan.info"];
 

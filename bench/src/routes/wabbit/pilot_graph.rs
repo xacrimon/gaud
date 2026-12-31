@@ -2,7 +2,7 @@
 
 use crate::App;
 use crate::fmt;
-use gaud::{component, html};
+use gaud::{Html, component, html};
 use std::fmt::Write;
 
 /// How far back the graph goes, in seconds.

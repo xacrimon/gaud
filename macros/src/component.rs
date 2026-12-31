@@ -30,9 +30,9 @@ pub fn expand(function: ItemFn) -> Result<TokenStream> {
     if let Safety::Unsafe(unsafety) = &sig.safety {
         return cant(unsafety, "a component can't be `unsafe`");
     }
-    if matches!(sig.output, ReturnType::Default) {
+    let ReturnType::Type(_, output) = &sig.output else {
         return cant(&sig, "a component has to return an `Html`");
-    }
+    };
 
     let cx_lifetime = Lifetime::new("'cx", Span::call_site());
     let mut generics = sig.generics.clone();
@@ -97,7 +97,10 @@ pub fn expand(function: ItemFn) -> Result<TokenStream> {
     let name = &sig.ident;
     let (docs, attrs): (Vec<&Attribute>, Vec<&Attribute>) =
         attrs.iter().partition(|attr| attr.path().is_ident("doc"));
-    let html = quote!(::gaud::Html<#cx_lifetime>);
+    // The type is kept as it was written, so that it counts as a use of
+    // what the `Html` in it was imported as.
+    let mut html = (**output).clone();
+    Elided(&cx_lifetime).visit_type_mut(&mut html);
     let asyncness = &sig.asyncness;
     let template = format_ident!("__gaud_component_{name}");
     let returns_template = quote! {

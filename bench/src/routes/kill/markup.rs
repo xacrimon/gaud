@@ -6,7 +6,7 @@ use super::inventory::{self, Item};
 use super::shown::{Attacker, Killmail, Party};
 use crate::components::{self, ICON_HERO, Icon, LABEL, TAG};
 use crate::{App, fmt};
-use gaud::{component, html};
+use gaud::{Html, component, html};
 
 // Icon sizes of item rows. The smaller one is for loaded charges.
 const ICON_ITEM: u32 = 32;

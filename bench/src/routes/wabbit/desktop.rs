@@ -2,7 +2,7 @@
 
 use super::addresses;
 use crate::App;
-use gaud::{component, html};
+use gaud::{Html, component, html};
 
 const BUTTON: &str = "font-mono text-xs text-ink-muted hover:text-accent";
 

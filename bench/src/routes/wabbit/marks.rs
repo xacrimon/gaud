@@ -1,7 +1,7 @@
 //! The symbols for what is shown on the map, with the same shapes and colours as on the map.
 
 use crate::App;
-use gaud::{component, html};
+use gaud::{Html, component, html};
 
 /// How strong the interference in a system is.
 #[derive(Clone, Copy, PartialEq, Debug)]

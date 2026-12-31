@@ -8,7 +8,7 @@
 use super::inventory::Slots;
 use crate::App;
 use crate::components::{self, Icon};
-use gaud::{component, html};
+use gaud::{Html, component, html};
 use std::ops::Range;
 
 /// The width and height of the drawing, in SVG units.

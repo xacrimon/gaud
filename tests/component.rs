@@ -359,3 +359,25 @@ fn a_type_renders_itself_with_html_to() {
         "<span class=\"money\">12.50</span>",
     );
 }
+
+/// The return type is the only place this module names `Html`, which has to
+/// count as a use of the import.
+mod names_html_only_as_what_it_returns {
+    #![deny(unused_imports)]
+
+    use gaud::{Html, Scope, component, html};
+
+    #[component]
+    pub fn rule(cx: &Scope) -> Html {
+        html!(cx, hr;)
+    }
+}
+
+#[test]
+fn the_return_type_is_a_use_of_the_import() {
+    let cx = &Scope::new();
+    assert_eq!(
+        names_html_only_as_what_it_returns::rule(cx).render(),
+        "<hr>"
+    );
+}
