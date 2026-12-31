@@ -72,7 +72,7 @@ fn render(cx: &App, asked: &Asked, changes: &[Change], older: Option<&str>) -> H
     };
 
     html!(cx,
-        @components::section_head("history", Some("newest first"), scroller.as_ref().map(Html::by_ref))
+        @components::section_head("history", Some("newest first"), scroller.as_ref())
         form class="flex flex-col gap-3 border-b border-line px-4 py-3" action=<addresses::HISTORY> {
             @filter_fields::render(&asked.typed, &asked.mistakes, &[Source::Map], true, "history")
             @paging::period_row(&asked.scrolled.period, &|since, until| {
@@ -88,7 +88,7 @@ fn render(cx: &App, asked: &Asked, changes: &[Change], older: Option<&str>) -> H
                 }
             }
         }
-        @paging::foot(scroller.as_ref().map(Html::by_ref))
+        @paging::foot(scroller.as_ref())
     )
 }
 

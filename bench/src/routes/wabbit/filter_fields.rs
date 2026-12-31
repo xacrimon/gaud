@@ -155,7 +155,7 @@ fn kinds(cx: &App, typed: &Typed, sources: &[Source]) -> Html {
 }
 
 #[component]
-pub fn row(cx: &App, fields: Html) -> Html {
+pub fn row(cx: &App, fields: &Html) -> Html {
     html!(cx, div class="flex flex-wrap gap-3" { (fields) })
 }
 
@@ -170,7 +170,7 @@ pub fn labelled(
     title: &str,
     mistake: Option<&str>,
     grows: bool,
-    control: Html,
+    control: &Html,
 ) -> Html {
     html!(cx,
         div class=(if grows { "flex min-w-48 flex-1 flex-col gap-1" } else { "flex flex-col gap-1" }) {

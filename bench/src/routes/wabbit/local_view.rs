@@ -61,7 +61,7 @@ fn render(cx: &App, shown: &Local) -> Html {
     );
 
     html!(cx,
-        @components::section_head_with("local", Some(note.by_ref()), None)
+        @components::section_head_with("local", Some(&note), None)
         (visits)
     )
 }
@@ -75,7 +75,7 @@ fn there(cx: &App, shown: &Local) -> Html {
             let are = if shown.by.len() == 1 { "is" } else { "are" };
             let note = html!(cx, (by) " " (are) " there");
             return html!(cx,
-                @visit_view::panel("in system", note.by_ref(), None) {
+                @visit_view::panel("in system", &note, None) {
                     @components::empty("EVE doesn't show who is in this system.")
                 }
             );
@@ -91,7 +91,7 @@ fn there(cx: &App, shown: &Local) -> Html {
             }
         );
         return html!(cx,
-            @visit_view::panel("in system", note.by_ref(), report.as_ref().map(Html::by_ref)) {
+            @visit_view::panel("in system", &note, report.as_ref()) {
                 @if history.there.is_empty() {
                     @components::empty("We can't see who is there without a character in the system.")
                 } @else {
@@ -115,8 +115,8 @@ fn there(cx: &App, shown: &Local) -> Html {
     html!(cx,
         @visit_view::panel(
             &format!("in system: {}", visit_view::pilots(history, Some(live.count))),
-            note.by_ref(),
-            report.as_ref().map(Html::by_ref),
+            &note,
+            report.as_ref(),
         ) {
             @if history.there.is_empty() {
                 @components::empty(nobody)
@@ -209,7 +209,7 @@ fn groups(cx: &App, shown: &Local) -> Html {
 
 /// Renders the pilots of a group after its size and `name`.
 #[component]
-fn members(cx: &App, shown: &Local, visits: &[&Visit], name: Html) -> Html {
+fn members(cx: &App, shown: &Local, visits: &[&Visit], name: &Html) -> Html {
     let watched = &shown.history.watched;
 
     html!(cx,

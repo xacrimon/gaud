@@ -148,7 +148,7 @@ fn render(cx: &App, shown: &Shown) -> Html {
         @if !first || !asked.mistakes.0.is_empty() {
             (content)
         } @else {
-            @frame::live(&asked.link(&format!("/_{}/live", addresses::SITES), &[]), content.by_ref())
+            @frame::live(&asked.link(&format!("/_{}/live", addresses::SITES), &[]), &content)
         }
     )
 }
@@ -222,7 +222,7 @@ fn present(cx: &App, ours: &Ours) -> Html {
                 @listing::table_of(&["name", "system", "where", ""]) {
                     @for one in &ours.present {
                         @listing::row(
-                            html!(cx, (one.name)),
+                            &html!(cx, (one.name)),
                             &[
                                 html!(cx,
                                     @if let Some(location) = &one.location {
@@ -232,7 +232,7 @@ fn present(cx: &App, ours: &Ours) -> Html {
                                 whereabouts(cx, one),
                             ],
                             // A character without an order gets an empty cell.
-                            Some(html!(cx, @if one.has_order { @stop(one) })),
+                            Some(&html!(cx, @if one.has_order { @stop(one) })),
                         )
                     }
                 }
@@ -327,7 +327,7 @@ fn up(cx: &App, shown: &Shown) -> Html {
 /// Renders the bar at the top of a section like `components::section_head`, with a note that
 /// has markup in it.
 #[component]
-fn noted_head(cx: &App, heading: &str, note: Html) -> Html {
+fn noted_head(cx: &App, heading: &str, note: &Html) -> Html {
     html!(cx,
         header class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2" {
             h2 class=<HEADING> { (heading) }
@@ -368,7 +368,7 @@ fn up_row(cx: &App, one: &Up, shown: &Shown) -> Html {
 
     html!(cx,
         @listing::row(
-            system(cx, &one.system, &shown.asked),
+            &system(cx, &one.system, &shown.asked),
             &[
                 site(cx, &one.site),
                 html!(cx, (stay(until - one.since, known))),
@@ -386,7 +386,7 @@ fn head(cx: &App, shown: &Shown) -> Html {
             @components::section_head(
                 "history",
                 Some("newest first, times can be some minutes late"),
-                pager(cx, shown),
+                pager(cx, shown).as_ref(),
             )
         }
     )
@@ -425,7 +425,7 @@ fn changes(cx: &App, shown: &Shown) -> Html {
                     }
                 }
             }
-            @paging::foot(pager(cx, shown))
+            @paging::foot(pager(cx, shown).as_ref())
         }
     )
 }

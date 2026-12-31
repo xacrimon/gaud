@@ -20,7 +20,7 @@ fn show<'a>(cx: &'a App, found: &'a Region) -> Html<'a> {
 
     html!(cx,
         @layout::document(&region.name, false) {
-            @components::hero(None, &format!("region {id}"), &region.name, None, Some(facts.by_ref())) {
+            @components::hero(None, &format!("region {id}"), &region.name, None, Some(&facts)) {
                 @components::entity_stats(&activity.stats, false)
             }
             @feed::render(KillEntity::Region, id, Show::All, &activity.feed, &activity.around)

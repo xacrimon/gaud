@@ -19,7 +19,7 @@ pub fn posting(
     class: Option<&str>,
     problems: &[u16],
     reset: bool,
-    content: Html,
+    content: &Html,
 ) -> Html {
     html!(cx,
         form class=[class]
@@ -98,7 +98,7 @@ pub fn problem(cx: &App, why: Option<&str>) -> Html {
 }
 
 #[component]
-pub fn table_of(cx: &App, headings: &[&str], rows: Html) -> Html {
+pub fn table_of(cx: &App, headings: &[&str], rows: &Html) -> Html {
     html!(cx,
         table class="w-full" {
             thead {
@@ -115,7 +115,7 @@ pub fn table_of(cx: &App, headings: &[&str], rows: Html) -> Html {
 
 /// Renders a table row, with the action in the last cell.
 #[component]
-pub fn row(cx: &App, name: Html, cells: &[Html<'_>], action: Option<Html>) -> Html {
+pub fn row(cx: &App, name: &Html, cells: &[Html<'_>], action: Option<&Html>) -> Html {
     html!(cx,
         tr class="border-b border-line-soft" {
             td class={ <CELL> " wrap-anywhere text-ink-strong" } { (name) }

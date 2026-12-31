@@ -43,8 +43,8 @@ fn show<'a>(cx: &'a App, found: &'a Alliance) -> Html<'a> {
                 Some(Icon::alliance(id)),
                 &format!("alliance {id}"),
                 &found.name,
-                Some(lines.by_ref()),
-                Some(details.by_ref()),
+                Some(&lines),
+                Some(&details),
             ) {
                 @components::entity_stats(&activity.stats, true)
             }

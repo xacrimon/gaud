@@ -64,8 +64,8 @@ fn character_hero(cx: &App, character: &Character, numbers: &EntityStats) -> Htm
             Some(Icon::character(id)),
             &format!("character {id}"),
             &character.name,
-            Some(lines.by_ref()),
-            Some(facts.by_ref()),
+            Some(&lines),
+            Some(&facts),
         ) {
             @components::entity_stats(numbers, true)
         }

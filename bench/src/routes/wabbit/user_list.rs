@@ -74,7 +74,7 @@ fn row(cx: &App, user: &User) -> Html {
 
     html!(cx,
         @listing::row(
-            html!(cx, (user.name)),
+            &html!(cx, (user.name)),
             &[
                 html!(cx, (role)),
                 html!(cx,
@@ -89,7 +89,7 @@ fn row(cx: &App, user: &User) -> Html {
                     "#wabbit-users",
                     Some(&format!("Remove {} from wabbit?", user.name)),
                 )
-            )),
+            )).as_ref(),
         )
     )
 }

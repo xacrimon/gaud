@@ -44,14 +44,14 @@ impl Frame {
 
 /// Renders a document with `content` below the bar.
 #[component]
-pub fn page(cx: &App, frame: &Frame, content: Html) -> Html {
+pub fn page(cx: &App, frame: &Frame, content: &Html) -> Html {
     html!(cx,
         @layout::document(&frame.title, true) {
             @bar(&frame.path, &frame.subscriptions)
             @if frame.full_width {
                 (content)
             } @else {
-                @layout::column(content.by_ref())
+                @layout::column(content)
             }
             @desktop::popups(cx.asset("wabbit.js"))
         }
@@ -137,12 +137,12 @@ pub fn elsewhere(cx: &App, system_id: u64, more: &[(&str, String)]) -> Html {
 ///
 /// We use `hx-swap="none"` since each partial in the stream has its own target.
 #[component]
-pub fn live(cx: &App, link: &str, content: Html) -> Html {
+pub fn live(cx: &App, link: &str, content: &Html) -> Html {
     html!(cx, div hx-sse:connect=(link) hx-swap="none" { (content) })
 }
 
 /// Renders a partial of a stream, which replaces the element with that id.
 #[component]
-pub fn piece(cx: &App, id: &str, part: Html) -> Html {
+pub fn piece(cx: &App, id: &str, part: &Html) -> Html {
     html!(cx, hx-partial hx-target={ "#" (id) } hx-swap="outerMorph" { (part) })
 }

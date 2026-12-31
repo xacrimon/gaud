@@ -105,9 +105,9 @@ fn listed(cx: &App, added: &[Added], problem: Option<&str>) -> Html {
 fn row(cx: &App, one: &Added) -> Html {
     html!(cx,
         @listing::row(
-            html!(cx, (one.shown)),
+            &html!(cx, (one.shown)),
             &[html!(cx, (fmt::timestamp(one.added_at)) " by " (one.added_by))],
-            Some(html!(cx,
+            Some(&html!(cx,
                 @listing::action(
                     "remove",
                     &format!("{}/{}/remove", addresses::PROXIES, one.id),
@@ -140,7 +140,7 @@ fn lists_listed(cx: &App, lists: &[ProxyList], problem: Option<&str>) -> Html {
 fn list_row(cx: &App, one: &ProxyList) -> Html {
     html!(cx,
         @listing::row(
-            html!(cx,
+            &html!(cx,
                 (one.url)
                 span class="block text-ink-muted" {
                     "added " (fmt::timestamp(one.added_at)) " by " (one.added_by)
@@ -159,7 +159,7 @@ fn list_row(cx: &App, one: &ProxyList) -> Html {
                     }
                 ),
             ],
-            Some(html!(cx,
+            Some(&html!(cx,
                 @listing::action(
                     "remove",
                     &format!("{}/{}/remove", addresses::PROXY_LISTS, one.id),

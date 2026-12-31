@@ -124,7 +124,7 @@ fn render(cx: &App, shown: &Grid) -> Html {
     html!(cx,
         @components::section_head_with(
             &watch.name,
-            Some(html!(cx,
+            Some(&html!(cx,
                 @frame::system(system, None, None)
                 @frame::elsewhere(system.id, &[("local", addresses::local(system.id))])
             )),
@@ -161,7 +161,7 @@ fn on_grid(cx: &App, shown: &Grid) -> Html {
 
     if let Some(ended_at) = watch.ended_at {
         return html!(cx,
-            @visit_view::panel("on grid", html!(cx, "watched until " (fmt::timestamp(ended_at))), None) {
+            @visit_view::panel("on grid", &html!(cx, "watched until " (fmt::timestamp(ended_at))), None) {
                 @components::empty(UNWATCHED)
             }
         );
@@ -183,7 +183,7 @@ fn on_grid(cx: &App, shown: &Grid) -> Html {
             }
         );
         return html!(cx,
-            @visit_view::panel("on grid", note.by_ref(), report.as_ref().map(Html::by_ref)) {
+            @visit_view::panel("on grid", &note, report.as_ref()) {
                 @listed(shown, UNWATCHED)
             }
         );
@@ -204,8 +204,8 @@ fn on_grid(cx: &App, shown: &Grid) -> Html {
     html!(cx,
         @visit_view::panel(
             &format!("on grid: {}", visit_view::pilots(history, Some(live.count))),
-            note.by_ref(),
-            report.as_ref().map(Html::by_ref),
+            &note,
+            report.as_ref(),
         ) {
             @listed(shown, nobody)
         }

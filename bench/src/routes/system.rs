@@ -26,7 +26,7 @@ fn show<'a>(cx: &'a App, found: &'a System) -> Html<'a> {
 
     html!(cx,
         @layout::document(&system.name, false) {
-            @components::hero(None, &format!("system {id}"), &system.name, None, Some(facts.by_ref())) {
+            @components::hero(None, &format!("system {id}"), &system.name, None, Some(&facts)) {
                 @components::entity_stats(&activity.stats, false)
             }
             @feed::render(KillEntity::System, id, Show::All, &activity.feed, &activity.around)

@@ -320,10 +320,10 @@ pub fn render(
 
 /// Renders the part that shows who is there.
 #[component]
-pub fn panel(cx: &App, heading: &str, note: Html, actions: Option<Html>, content: Html) -> Html {
+pub fn panel(cx: &App, heading: &str, note: &Html, actions: Option<&Html>, content: &Html) -> Html {
     html!(cx,
         div id=<THERE> {
-            @components::section_head_with(heading, Some(note.by_ref()), actions.as_ref().map(Html::by_ref))
+            @components::section_head_with(heading, Some(note), actions)
             (content)
         }
     )
@@ -378,7 +378,7 @@ fn head(cx: &App, history: &History) -> Html {
             @components::section_head(
                 "visits",
                 Some("most recent departure first"),
-                pager.as_ref().map(Html::by_ref),
+                pager.as_ref(),
             )
         }
     )
@@ -427,7 +427,7 @@ fn listed(cx: &App, history: &History, rows: &[Row<'_>]) -> Html {
             } @else {
                 @visit_table(rows, &history.breaks, &history.watched, history.at)
             }
-            @paging::foot(pager.as_ref().map(Html::by_ref))
+            @paging::foot(pager.as_ref())
         }
     )
 }

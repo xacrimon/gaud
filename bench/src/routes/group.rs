@@ -21,7 +21,7 @@ fn show<'a>(cx: &'a App, found: &'a Group) -> Html<'a> {
 
     html!(cx,
         @layout::document(&found.name, false) {
-            @components::hero(None, &format!("group {id}"), &found.name, None, Some(facts.by_ref())) {
+            @components::hero(None, &format!("group {id}"), &found.name, None, Some(&facts)) {
                 @components::entity_stats(&activity.stats, true)
             }
             @feed::render(KillEntity::Group, id, activity.show, &activity.feed, &activity.around)

@@ -60,7 +60,7 @@ fn render(cx: &App, found: &[Told], asked: &Scrolled, older: Option<u64>) -> Htm
         @components::section_head(
             "alerts",
             Some("from the rulesets you subscribe to, newest first"),
-            scroller.as_ref().map(Html::by_ref),
+            scroller.as_ref(),
         )
         form class="border-b border-line px-4 py-3" action=<addresses::ALERTS> {
             @paging::period_row(period, &|since, until| link(since, until, ""))
@@ -74,7 +74,7 @@ fn render(cx: &App, found: &[Told], asked: &Scrolled, older: Option<u64>) -> Htm
                 }
             }
         }
-        @paging::foot(scroller.as_ref().map(Html::by_ref))
+        @paging::foot(scroller.as_ref())
     )
 }
 

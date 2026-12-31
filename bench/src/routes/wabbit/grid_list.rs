@@ -169,7 +169,7 @@ fn before(cx: &App, shown: &Grids) -> Html {
                 @listing::table_of(&["structure", "until"]) {
                     @for watch in &shown.ended {
                         @listing::row(
-                            link(cx, watch),
+                            &link(cx, watch),
                             &[html!(cx, @if let Some(at) = watch.ended_at { (fmt::timestamp(at)) })],
                             None,
                         )
@@ -203,7 +203,7 @@ fn ongoing(cx: &App, one: &Ongoing) -> Html {
     ];
 
     html!(cx,
-        @listing::row(link(cx, watch), &cells, Some(html!(cx,
+        @listing::row(&link(cx, watch), &cells, Some(&html!(cx,
             @listing::action(
                 "stop",
                 &format!("{}/stop", addresses::grid(watch.structure_id)),
@@ -300,7 +300,7 @@ fn character(cx: &App, character: &Character) -> Html {
 
     // The cell of the action is there even if it is empty.
     html!(cx,
-        @listing::row(html!(cx, (character.name)), &cells, Some(html!(cx,
+        @listing::row(&html!(cx, (character.name)), &cells, Some(&html!(cx,
             @if docked {
                 @watch(character)
             }

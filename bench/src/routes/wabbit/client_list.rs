@@ -114,7 +114,7 @@ fn character_row(cx: &App, character: &Character) -> Html {
 
     html!(cx,
         @listing::row(
-            html!(cx, (character.name)),
+            &html!(cx, (character.name)),
             &[
                 html!(cx, (character.client)),
                 html!(cx,
@@ -145,7 +145,7 @@ fn token_once(cx: &App, name: &str, token: &str) -> Html {
 fn row(cx: &App, client: &Client) -> Html {
     html!(cx,
         @listing::row(
-            html!(cx, (client.name)),
+            &html!(cx, (client.name)),
             &[
                 html!(cx, (fmt::timestamp(client.registered_at)) " by " (client.registered_by)),
                 html!(cx,
@@ -158,7 +158,7 @@ fn row(cx: &App, client: &Client) -> Html {
                     }
                 ),
             ],
-            Some(html!(cx,
+            Some(&html!(cx,
                 @listing::action(
                     "revoke",
                     &format!("{}/{}/revoke", addresses::CLIENTS, client.id),

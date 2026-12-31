@@ -74,7 +74,7 @@ fn listed(cx: &App, shown: &Local) -> Html {
                 @listing::table_of(&["name", "system", "why"]) {
                     @for one in &shown.silent {
                         @listing::row(
-                            html!(cx, (one.name)),
+                            &html!(cx, (one.name)),
                             &[
                                 html!(cx, (one.system.as_deref().unwrap_or("not known yet"))),
                                 html!(cx, (one.why)),
@@ -88,7 +88,7 @@ fn listed(cx: &App, shown: &Local) -> Html {
                 @components::section_head("watched before", None, None)
                 @listing::table_of(&["system", "until"]) {
                     @for (system, at) in &shown.before {
-                        @listing::row(link(cx, system), &[html!(cx, (fmt::timestamp(*at)))], None)
+                        @listing::row(&link(cx, system), &[html!(cx, (fmt::timestamp(*at)))], None)
                     }
                 }
             }
@@ -113,7 +113,7 @@ fn followed(cx: &App, one: &Followed) -> Html {
         ),
     ];
 
-    html!(cx, @listing::row(link(cx, &one.system), &cells, None))
+    html!(cx, @listing::row(&link(cx, &one.system), &cells, None))
 }
 
 #[component]

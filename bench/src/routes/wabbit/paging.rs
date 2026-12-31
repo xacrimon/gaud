@@ -62,7 +62,7 @@ pub fn choice(cx: &App, text: &str, href: &str, chosen: bool, title: Option<&str
 
 /// Renders the scroller again below the list.
 #[component]
-pub fn foot(cx: &App, scroller: Option<Html>) -> Html {
+pub fn foot(cx: &App, scroller: Option<&Html>) -> Html {
     html!(cx,
         @if let Some(scroller) = &scroller {
             div class="flex justify-end px-4 py-2" { (scroller) }

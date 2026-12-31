@@ -34,7 +34,7 @@ pub const TAG: &str = "font-mono text-[10px] font-semibold uppercase tracking-[.
 
 /// Renders the bar at the top of a section, with `actions` on the right.
 #[component]
-pub fn section_head(cx: &App, heading: &str, note: Option<&str>, actions: Option<Html>) -> Html {
+pub fn section_head(cx: &App, heading: &str, note: Option<&str>, actions: Option<&Html>) -> Html {
     html!(cx,
         header class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2" {
             h2 class=<HEADING> { (heading) }
@@ -53,8 +53,8 @@ pub fn section_head(cx: &App, heading: &str, note: Option<&str>, actions: Option
 pub fn section_head_with(
     cx: &App,
     heading: &str,
-    note: Option<Html>,
-    actions: Option<Html>,
+    note: Option<&Html>,
+    actions: Option<&Html>,
 ) -> Html {
     html!(cx,
         header class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2" {
@@ -70,7 +70,7 @@ pub fn section_head_with(
 }
 
 #[component]
-pub fn panel(cx: &App, heading: &str, note: Option<&str>, body: Html) -> Html {
+pub fn panel(cx: &App, heading: &str, note: Option<&str>, body: &Html) -> Html {
     html!(cx,
         section {
             @section_head(heading, note, None)
@@ -86,7 +86,7 @@ pub fn empty(cx: &App, message: &str) -> Html {
 }
 
 #[component]
-pub fn detail(cx: &App, label: &str, value: Html) -> Html {
+pub fn detail(cx: &App, label: &str, value: &Html) -> Html {
     html!(cx,
         div class="flex gap-4 border-b border-line-soft px-4 py-1.5 last:border-0" {
             dt class="w-24 shrink-0 text-ink-muted" { (label) }
@@ -369,7 +369,7 @@ pub fn blank(cx: &App, px: u32) -> Html {
 
 /// Renders a label and its value, for the `facts` of `hero`.
 #[component]
-pub fn fact(cx: &App, label: &str, value: Html) -> Html {
+pub fn fact(cx: &App, label: &str, value: &Html) -> Html {
     html!(cx,
         span {
             span class="text-ink-muted" { (label) " " }
@@ -385,9 +385,9 @@ pub fn hero(
     picture: Option<Icon>,
     kind: &str,
     name: &str,
-    lines: Option<Html>,
-    facts: Option<Html>,
-    stats: Html,
+    lines: Option<&Html>,
+    facts: Option<&Html>,
+    stats: &Html,
 ) -> Html {
     html!(cx,
         section class="flex flex-wrap border-b border-line" {

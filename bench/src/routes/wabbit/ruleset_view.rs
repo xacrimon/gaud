@@ -172,7 +172,7 @@ fn render(cx: &App, data: &Shown) -> Html {
             @components::section_head(
                 &ruleset.name,
                 Some(&format!("by {}", ruleset.owner.as_deref().unwrap_or("nobody"))),
-                Some(html!(cx,
+                Some(&html!(cx,
                     a class="font-mono text-xs text-ink-muted hover:text-accent" href=<addresses::RULESETS> {
                         "all rulesets"
                     }
@@ -451,7 +451,7 @@ fn desktop_alerts(cx: &App, sound: Option<bool>, path: &str) -> Html {
         @components::section_head(
             "desktop alerts",
             Some("shown while a wabbit page is open"),
-            Some(desktop::test_button(cx)),
+            Some(&desktop::test_button(cx)),
         )
         @listing::posting(
             &format!("{path}/subscribe"),
@@ -509,7 +509,7 @@ fn discord(
 fn destination(cx: &App, one: &Destination, path: &str, may_detach: bool) -> Html {
     html!(cx,
         @listing::row(
-            html!(cx, (one.name) (ruleset_list::refused(cx, one.refused.as_deref()))),
+            &html!(cx, (one.name) (ruleset_list::refused(cx, one.refused.as_deref()))),
             &[
                 html!(cx, (one.owner)),
                 html!(cx, (one.mention.as_deref().unwrap_or("nobody"))),
@@ -521,7 +521,7 @@ fn destination(cx: &App, one: &Destination, path: &str, may_detach: bool) -> Htm
                     TARGET,
                     Some(&format!("Stop posting these alerts to {}?", one.name)),
                 )
-            )),
+            )).as_ref(),
         )
     )
 }

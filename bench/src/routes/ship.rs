@@ -36,7 +36,7 @@ fn show<'a>(cx: &'a App, found: &'a Ship) -> Html<'a> {
                 &format!("{} {id}", found.kind),
                 &found.name,
                 None,
-                facts.as_ref().map(Html::by_ref),
+                facts.as_ref(),
             ) {
                 @components::entity_stats(&activity.stats, true)
             }

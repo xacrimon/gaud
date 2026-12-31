@@ -70,9 +70,9 @@ pub fn render(
 
 /// Renders the feed of the home page. `panel` goes above the lists beside it.
 #[component]
-pub fn render_latest(cx: &App, feed: &Feed, around: &Recent, panel: Html) -> Html {
+pub fn render_latest(cx: &App, feed: &Feed, around: &Recent, panel: &Html) -> Html {
     html!(cx,
-        @page(around, Some(panel.by_ref())) {
+        @page(around, Some(panel)) {
             @latest_section(feed)
         }
     )
@@ -95,9 +95,9 @@ pub fn entity_section(cx: &App, entity: KillEntity, id: u64, show: Show, feed: &
     };
     html!(cx,
         @let links = &links;
-        @section(feed, pager.as_ref().map(Html::by_ref)) {
-            @let above = pager.as_ref().map(Html::by_ref);
-            @components::section_head(entity.heading(), Some(&note(feed)), Some(html!(cx,
+        @section(feed, pager.as_ref()) {
+            @let above = pager.as_ref();
+            @components::section_head(entity.heading(), Some(&note(feed)), Some(&html!(cx,
                 @if sided {
                     div class="flex gap-1" {
                         @for choice in Show::EVERY {
@@ -132,8 +132,8 @@ pub fn latest_section(cx: &App, feed: &Feed) -> Html {
     );
 
     html!(cx,
-        @section(feed, pager.as_ref().map(Html::by_ref)) {
-            @components::section_head("Latest kills", Some(&note(feed)), pager.as_ref().map(Html::by_ref))
+        @section(feed, pager.as_ref()) {
+            @components::section_head("Latest kills", Some(&note(feed)), pager.as_ref())
             @if feed.entries.is_empty() {
                 @components::empty("No killmails yet.")
             } @else {
@@ -145,7 +145,7 @@ pub fn latest_section(cx: &App, feed: &Feed) -> Html {
 
 /// Renders the section of a feed. Links in it inherit the target and swap that replace it.
 #[component]
-fn section(cx: &App, feed: &Feed, pager: Option<Html>, content: Html) -> Html {
+fn section(cx: &App, feed: &Feed, pager: Option<&Html>, content: &Html) -> Html {
     html!(cx,
         section class="min-w-0 border-line xl:border-r"
             hx-target:inherited="this"
@@ -168,13 +168,13 @@ fn section(cx: &App, feed: &Feed, pager: Option<Html>, content: Html) -> Html {
 ///
 /// The lists start with `panel`, and go below the feed on narrow screens.
 #[component]
-fn page(cx: &App, around: &Recent, panel: Option<Html>, feed_section: Html) -> Html {
+fn page(cx: &App, around: &Recent, panel: Option<&Html>, feed_section: &Html) -> Html {
     html!(cx,
         @most_valuable(&around.top_kills)
         div class="grid items-start xl:grid-cols-[minmax(0,1fr)_16rem] \
                    wide:grid-cols-[minmax(0,1fr)_20rem]" {
             (feed_section)
-            @rail(panel.as_ref().map(Html::by_ref), around)
+            @rail(panel, around)
         }
     )
 }
@@ -297,7 +297,7 @@ enum Ranked {
 
 /// Renders `first` followed by the lists beside a feed. Empty lists are left out.
 #[component]
-fn rail(cx: &App, first: Option<Html>, around: &Recent) -> Html {
+fn rail(cx: &App, first: Option<&Html>, around: &Recent) -> Html {
     let lists = &around.lists;
     let most_hour = around.hours.iter().copied().max().unwrap_or(0);
 
@@ -473,7 +473,7 @@ fn party(
     unknown: &str,
     independent: Option<&str>,
     noted: bool,
-    note: Html,
+    note: &Html,
 ) -> Html {
     html!(cx,
         @if let Some(corporation) = &party.corporation {

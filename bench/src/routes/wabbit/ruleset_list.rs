@@ -79,7 +79,7 @@ fn render(cx: &App, found: &[Ruleset], own: &[Webhook]) -> Html {
         @components::section_head(
             "rulesets",
             Some("rules that decide what you get alerts for"),
-            Some(desktop::test_button(cx)),
+            Some(&desktop::test_button(cx)),
         )
         @listing::add_form(&listing::AddForm {
             post: addresses::RULESETS,
@@ -130,7 +130,7 @@ fn row(cx: &App, one: &Ruleset) -> Html {
 
     html!(cx,
         @listing::row(
-            html!(cx,
+            &html!(cx,
                 a class="hover:text-accent" href=(addresses::ruleset(one.id)) { (one.name) }
                 @if subscribed {
                     span class="ml-2 text-accent" { "subscribed" }
@@ -148,7 +148,7 @@ fn row(cx: &App, one: &Ruleset) -> Html {
                         one.name,
                     )),
                 )
-            )),
+            )).as_ref(),
         )
     )
 }
@@ -212,9 +212,9 @@ pub fn refused<'a>(cx: &'a App, why: Option<&'a str>) -> Option<Html<'a>> {
 fn webhook_row(cx: &App, one: &Webhook) -> Html {
     html!(cx,
         @listing::row(
-            html!(cx, (one.name) (refused(cx, one.refused.as_deref()))),
+            &html!(cx, (one.name) (refused(cx, one.refused.as_deref()))),
             &[html!(cx, (fmt::timestamp(one.added_at)))],
-            Some(html!(cx,
+            Some(&html!(cx,
                 @listing::action(
                     "remove",
                     &format!("{}/{}/remove", addresses::WEBHOOKS, one.id),

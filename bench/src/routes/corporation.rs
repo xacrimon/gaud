@@ -47,8 +47,8 @@ fn show<'a>(cx: &'a App, found: &'a Corporation) -> Html<'a> {
                 Some(Icon::corporation(id)),
                 &format!("corporation {id}"),
                 &found.name,
-                Some(lines.by_ref()),
-                Some(details.by_ref()),
+                Some(&lines),
+                Some(&details),
             ) {
                 @components::entity_stats(&activity.stats, true)
             }

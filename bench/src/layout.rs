@@ -8,7 +8,7 @@ use gaud::{Html, component, html};
 /// Renders a full HTML document, with the content in the page column unless
 /// `full_width` is set.
 #[component]
-pub fn document(cx: &App, page_title: &str, full_width: bool, content: Html) -> Html {
+pub fn document(cx: &App, page_title: &str, full_width: bool, content: &Html) -> Html {
     html!(cx,
         !DOCTYPE
         html lang="en" {
@@ -33,7 +33,7 @@ pub fn document(cx: &App, page_title: &str, full_width: bool, content: Html) -> 
                     @if full_width {
                         (content)
                     } @else {
-                        @column(content.by_ref())
+                        @column(content)
                     }
                 }
                 @footer()
@@ -43,7 +43,7 @@ pub fn document(cx: &App, page_title: &str, full_width: bool, content: Html) -> 
 }
 
 #[component]
-pub fn column(cx: &App, content: Html) -> Html {
+pub fn column(cx: &App, content: &Html) -> Html {
     html!(cx, div class="page-column flex-1 border-x border-line" { (content) })
 }
 

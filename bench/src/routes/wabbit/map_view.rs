@@ -264,7 +264,7 @@ fn measures(cx: &App) -> Html {
 }
 
 #[component]
-fn layer(cx: &App, layer: Layer, rows: Html) -> Html {
+fn layer(cx: &App, layer: Layer, rows: &Html) -> Html {
     html!(cx,
         div class="border-b border-line px-3 py-2 last:border-0" {
             div class="mb-1 flex justify-between gap-3" {
@@ -278,7 +278,7 @@ fn layer(cx: &App, layer: Layer, rows: Html) -> Html {
 
 // The script reads the colour of the overlay from the swatch.
 #[component]
-fn row(cx: &App, overlay: &str, name: &str, shown: bool, swatch: Html) -> Html {
+fn row(cx: &App, overlay: &str, name: &str, shown: bool, swatch: &Html) -> Html {
     html!(cx,
         label class="group flex cursor-pointer items-center gap-2.5 py-0.5" {
             input class="peer sr-only" type="checkbox" checked[shown] data-overlay=(overlay);
