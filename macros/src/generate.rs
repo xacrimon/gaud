@@ -1,6 +1,6 @@
 use crate::ast::*;
 use crate::tokens::{self, Code, Error, Input, Result, Tokens};
-use proc_macro::{Delimiter, Group, Ident, Span, TokenTree};
+use proc_macro::{Delimiter, Group, Ident, Literal, Span, TokenTree};
 
 pub fn html(fragment: &Fragment) -> Result<Code> {
     let at = Span::call_site();
@@ -556,13 +556,37 @@ impl<'a> Generator<'a> {
     }
 
     fn flush(&mut self) {
-        if !self.tail.is_empty() {
-            let at = Span::call_site();
-            let html = std::mem::take(&mut self.tail);
-            self.src("__gaud_buf.push_unescaped");
-            self.code.parens(at, |code| html.expr(code));
-            self.src(";");
+        if self.tail.is_empty() {
+            return;
         }
+        let at = Span::call_site();
+        let html = std::mem::take(&mut self.tail);
+        // The buffer has a function for each range of lengths, which is
+        // faster than the one that takes any. Up to four bytes are passed
+        // as a number, which is the least code.
+        let len = match &*html.0 {
+            [Piece::Html(html)] => html.len(),
+            _ => 0,
+        };
+        if let (1..=4, [Piece::Html(html)]) = (len, &*html.0) {
+            let mut word = [0; 4];
+            word[..len].copy_from_slice(html.as_bytes());
+            self.src(&format!("__gaud_buf.__gaud_push_{len}"));
+            self.code.parens(at, |code| {
+                code.push(Literal::u32_unsuffixed(u32::from_le_bytes(word)));
+            });
+        } else {
+            self.src(match len {
+                5..=8 => "__gaud_buf.__gaud_push_8",
+                9..=16 => "__gaud_buf.__gaud_push_16",
+                17..=32 => "__gaud_buf.__gaud_push_32",
+                33..=64 => "__gaud_buf.__gaud_push_64",
+                65..=128 => "__gaud_buf.__gaud_push_128",
+                _ => "__gaud_buf.push_unescaped",
+            });
+            self.code.parens(at, |code| html.expr(code));
+        }
+        self.src(";");
     }
 
     fn finish(mut self) -> Code {
@@ -590,11 +614,7 @@ impl<'a> Generator<'a> {
                     self.before = Some(std::mem::take(&mut self.code));
                     return;
                 }
-                let pass = match context {
-                    Context::Node => Pass::of(&tokens),
-                    Context::Attribute => Pass::Borrowed,
-                };
-                self.splice(expr, context, pass);
+                self.splice(expr, context, Pass::of(&tokens));
             }
             Node::Block(block) => self.scoped(block, context),
             Node::Element(element) => self.element(element),
@@ -672,6 +692,13 @@ impl<'a> Generator<'a> {
 
     /// Generates code that renders `value`, which is in parentheses.
     fn render(&mut self, span: Span, context: Context, value: Group) {
+        // Markup this short is a number to push, which is no more code
+        // than passing it along with the value would be.
+        if let [Piece::Html(html)] = &*self.tail.0
+            && html.len() <= 4
+        {
+            self.flush();
+        }
         let html = std::mem::take(&mut self.tail);
         let (wrapper, method) = match (context, html.is_empty()) {
             (Context::Node, true) => ("__GaudNode", ".__gaud_node"),
@@ -699,7 +726,10 @@ impl<'a> Generator<'a> {
         match value {
             Value::Static(text) => self.text(text),
             Value::Const(path) => self.constant(path),
-            Value::Dynamic(expr) => self.splice(expr, Context::Attribute, Pass::Borrowed),
+            Value::Dynamic(expr) => {
+                let tokens: Tokens = expr.stream().into_iter().collect();
+                self.splice(expr, Context::Attribute, Pass::of(&tokens));
+            }
         }
     }
 

@@ -13,6 +13,86 @@ pub struct Buffer {
     out: String,
 }
 
+// A template knows how long each piece of its markup is, and calls the
+// function for that length. `append` has to branch on the length, and the
+// pieces differ too much in it for those branches to be predicted.
+
+/// Defines the functions that append markup of up to four bytes, which they
+/// take as a little endian word. That's less code for a template than
+/// pointing to a string, and the length doesn't have to be passed either.
+macro_rules! sized_pushes {
+    ($($name:ident $grow:ident $len:literal)*) => {$(
+        #[doc(hidden)]
+        pub extern "C" fn $name(&mut self, word: u32) {
+            if self.room() < 4 {
+                return self.$grow(word);
+            }
+            // SAFETY: The macros only pass whole strings here, and there's
+            // room for the word, which is at least as long as what's kept
+            // of it.
+            unsafe {
+                let out = self.out.as_mut_vec();
+                let dst = out.as_mut_ptr().add(out.len());
+                dst.cast::<u32>().write_unaligned(word.to_le());
+                out.set_len(out.len() + $len);
+            }
+        }
+
+        #[cold]
+        #[inline(never)]
+        extern "C" fn $grow(&mut self, word: u32) {
+            self.grow(4);
+            self.$name(word)
+        }
+    )*};
+}
+
+/// Defines the functions that append markup with a length in `$range`, which
+/// is copied as two `$block`s that overlap.
+macro_rules! ranged_pushes {
+    ($($name:ident $raw:ident $grow:ident $range:pat, $block:ty)*) => {$(
+        #[doc(hidden)]
+        #[inline]
+        pub fn $name(&mut self, html: &str) {
+            match html.len() {
+                // SAFETY: The pointer and length are those of a `str`, and
+                // the length is in the range.
+                $range => unsafe { self.$raw(html.as_ptr(), html.len()) },
+                _ => self.push_unescaped(html),
+            }
+        }
+
+        /// # Safety
+        ///
+        /// `html` and `len` have to be the parts of a `str`, and `len` has
+        /// to be in the range that this is for.
+        unsafe extern "C" fn $raw(&mut self, html: *const u8, len: usize) {
+            if self.room() < len {
+                // SAFETY: These are what we were given.
+                return unsafe { self.$grow(html, len) };
+            }
+            // SAFETY: The caller gave us the parts of a `str`. There's room
+            // for `len` bytes, which is at least one block and at most two.
+            unsafe {
+                let out = self.out.as_mut_vec();
+                copy_ends::<$block>(html, out.as_mut_ptr().add(out.len()), len);
+                out.set_len(out.len() + len);
+            }
+        }
+
+        /// # Safety
+        ///
+        /// The same as for the function that this makes room for.
+        #[cold]
+        #[inline(never)]
+        unsafe extern "C" fn $grow(&mut self, html: *const u8, len: usize) {
+            self.grow(len);
+            // SAFETY: The caller says so.
+            unsafe { self.$raw(html, len) }
+        }
+    )*};
+}
+
 impl Buffer {
     /// Creates an empty buffer.
     pub fn new() -> Self {
@@ -37,6 +117,22 @@ impl Buffer {
     /// Returns the HTML rendered so far.
     pub fn as_str(&self) -> &str {
         &self.out
+    }
+
+    /// Returns how many bytes can be appended before `out` has to grow.
+    #[inline(always)]
+    fn room(&self) -> usize {
+        self.out.capacity() - self.out.len()
+    }
+
+    // The functions that templates call check for room themselves and leave
+    // growing to a function of their own, which then calls them again. That
+    // keeps them from needing a stack frame, which costs about as much as
+    // the short copies they make.
+    #[cold]
+    #[inline(never)]
+    fn grow(&mut self, additional: usize) {
+        self.out.reserve(additional);
     }
 
     /// Appends `html` without escaping it.
@@ -76,17 +172,75 @@ impl Buffer {
     ///
     /// `html` and `len` have to be the parts of a `str`.
     unsafe extern "C" fn push_unescaped_raw(&mut self, html: *const u8, len: usize) {
+        if len > SHORT || self.room() < len {
+            // SAFETY: These are what we were given.
+            return unsafe { self.push_unescaped_slow(html, len) };
+        }
         // SAFETY: The caller gave us the parts of a `str`, so it's valid
-        // UTF-8 that we append.
+        // UTF-8 that we append, and there's room for it.
+        unsafe { append_short(self.out.as_mut_vec(), html, len) };
+    }
+
+    /// Does what [`push_unescaped_raw`](Buffer::push_unescaped_raw) does
+    /// for markup that's long or that there's no room for.
+    ///
+    /// # Safety
+    ///
+    /// `html` and `len` have to be the parts of a `str`.
+    #[cold]
+    #[inline(never)]
+    unsafe extern "C" fn push_unescaped_slow(&mut self, html: *const u8, len: usize) {
+        // SAFETY: The caller gave us the parts of a `str`.
         unsafe { append(self.out.as_mut_vec(), html, len) };
+    }
+
+    sized_pushes! {
+        __gaud_push_1 grow_push_1 1
+        __gaud_push_2 grow_push_2 2
+        __gaud_push_3 grow_push_3 3
+        __gaud_push_4 grow_push_4 4
+    }
+
+    ranged_pushes! {
+        __gaud_push_8 push_8_raw grow_push_8 5..=8, [u8; 4]
+        __gaud_push_16 push_16_raw grow_push_16 9..=16, [u8; 8]
+        __gaud_push_32 push_32_raw grow_push_32 17..=32, [u8; 16]
+        __gaud_push_64 push_64_raw grow_push_64 33..=64, [u8; 32]
+        __gaud_push_128 push_128_raw grow_push_128 65..=128, [u8; 64]
     }
 
     /// # Safety
     ///
     /// `text` and `len` have to be the parts of a `str`.
+    // This is one function that isn't inlined, as it's too much code to have
+    // a copy of in everything that pushes text.
+    #[inline(never)]
     unsafe extern "C" fn push_text_raw(&mut self, text: *const u8, len: usize) {
-        // SAFETY: The caller gave us the parts of a `str`.
-        self.escape(unsafe { str::from_utf8_unchecked(slice::from_raw_parts(text, len)) });
+        // SAFETY: The caller gave us the parts of a `str`, which is valid
+        // UTF-8 that can be read for `len` bytes. All of it is appended here,
+        // and only if there's room for as many after the ones in `out`.
+        unsafe {
+            if self.room() < len {
+                return self.grow_push_text(text, len);
+            }
+            let out = self.out.as_mut_vec();
+            if copy_clean(text, out.as_mut_ptr().add(out.len()), len) {
+                out.set_len(out.len() + len);
+                return;
+            }
+            self.escape_specials(text, len);
+        }
+    }
+
+    /// # Safety
+    ///
+    /// `text` and `len` have to be the parts of a `str`.
+    #[cold]
+    #[inline(never)]
+    unsafe extern "C" fn grow_push_text(&mut self, text: *const u8, len: usize) {
+        self.grow(len);
+        // SAFETY: The caller says so.
+        unsafe { self.push_text_raw(text, len) }
     }
 
     /// Does what [`push_text`](Buffer::push_text) does. Taking the `String`
@@ -148,9 +302,13 @@ impl Buffer {
         text: *const u8,
         len: usize,
     ) {
-        // SAFETY: The caller gave us the parts of two `str`s.
+        // SAFETY: The caller gave us the parts of two `str`s, and the first
+        // is only appended here if it's short and there's room for it.
         unsafe {
-            append(self.out.as_mut_vec(), html, html_len);
+            if html_len > SHORT || self.room() < html_len {
+                return self.push_text_after_slow(html, html_len, text, len);
+            }
+            append_short(self.out.as_mut_vec(), html, html_len);
             self.push_text_raw(text, len);
         }
     }
@@ -165,8 +323,14 @@ impl Buffer {
         len: usize,
         text: &String,
     ) {
-        // SAFETY: The caller gave us the parts of a `str`.
-        unsafe { append(self.out.as_mut_vec(), html, len) };
+        // SAFETY: The caller gave us the parts of a `str`, which is only
+        // appended here if it's short and there's room for it.
+        unsafe {
+            if len > SHORT || self.room() < len {
+                return self.push_text_after_slow(html, len, text.as_ptr(), text.len());
+            }
+            append_short(self.out.as_mut_vec(), html, len);
+        }
         self.escape(text);
     }
 
@@ -174,8 +338,14 @@ impl Buffer {
     ///
     /// `html` and `len` have to be the parts of a `str`.
     unsafe extern "C" fn push_u64_after_raw(&mut self, html: *const u8, len: usize, n: u64) {
-        // SAFETY: The caller gave us the parts of a `str`.
-        unsafe { append(self.out.as_mut_vec(), html, len) };
+        // SAFETY: The caller gave us the parts of a `str`, which is only
+        // appended here if it's short and there's room for it.
+        unsafe {
+            if len > SHORT || self.room() < len {
+                return self.push_u64_after_slow(html, len, n);
+            }
+            append_short(self.out.as_mut_vec(), html, len);
+        }
         self.push_u64(n);
     }
 
@@ -184,74 +354,113 @@ impl Buffer {
     /// `html` and `len` have to be the parts of a `str`.
     unsafe extern "C" fn push_i64_after_raw(&mut self, html: *const u8, len: usize, n: i64) {
         // SAFETY: The caller gave us the parts of a `str`.
-        unsafe { append(self.out.as_mut_vec(), html, len) };
+        unsafe { self.push_unescaped_raw(html, len) };
         self.push_i64(n);
     }
 
-    // This is one function that isn't inlined, as it's too much code to have
-    // a copy of in everything that pushes text.
+    // These two do what the functions above do for markup that's long or
+    // that there's no room for.
+
+    /// # Safety
+    ///
+    /// `html` and `html_len` have to be the parts of a `str`, and so do
+    /// `text` and `len`.
+    #[cold]
     #[inline(never)]
+    unsafe extern "C" fn push_text_after_slow(
+        &mut self,
+        html: *const u8,
+        html_len: usize,
+        text: *const u8,
+        len: usize,
+    ) {
+        // SAFETY: The caller gave us the parts of two `str`s.
+        unsafe {
+            append(self.out.as_mut_vec(), html, html_len);
+            self.push_text_raw(text, len);
+        }
+    }
+
+    /// # Safety
+    ///
+    /// `html` and `len` have to be the parts of a `str`.
+    #[cold]
+    #[inline(never)]
+    unsafe extern "C" fn push_u64_after_slow(&mut self, html: *const u8, len: usize, n: u64) {
+        // SAFETY: The caller gave us the parts of a `str`.
+        unsafe { append(self.out.as_mut_vec(), html, len) };
+        self.push_u64(n);
+    }
+
+    #[inline(always)]
     fn escape(&mut self, text: &str) {
-        let bytes = text.as_bytes();
+        // SAFETY: The pointer and length are those of a `str`.
+        unsafe { self.push_text_raw(text.as_ptr(), text.len()) }
+    }
+
+    /// Appends `text` escaped, for text that has something to escape in it.
+    ///
+    /// # Safety
+    ///
+    /// `text` and `len` have to be the parts of a `str`.
+    #[cold]
+    #[inline(never)]
+    unsafe extern "C" fn escape_specials(&mut self, text: *const u8, len: usize) {
+        // SAFETY: The caller gave us the parts of a `str`.
+        let bytes = unsafe { slice::from_raw_parts(text, len) };
         // SAFETY: We only cut `text` next to ASCII bytes and put ASCII in
         // between the pieces, so `out` stays valid UTF-8.
         let out = unsafe { self.out.as_mut_vec() };
-        out.reserve(bytes.len());
 
-        let mut start = 0;
-        // Each arm copies a constant length, which is a lot cheaper than one
-        // copy of a length that's picked at runtime.
-        macro_rules! escape_at {
-            ($at:expr) => {{
-                let at = $at;
+        let (mut start, mut i) = (0, 0);
+        while i < bytes.len() {
+            let left = bytes.len() - i;
+            // What's found has the bit of the byte at `i + n` in its `n`th
+            // group of `1 << shift`.
+            let (mut found, shift, step);
+            #[cfg(any(
+                all(
+                    target_arch = "aarch64",
+                    target_endian = "little",
+                    target_feature = "neon"
+                ),
+                all(target_arch = "x86_64", target_feature = "sse2"),
+            ))]
+            if left >= 16 {
+                // SAFETY: There are 16 bytes left at `i`.
+                found = unsafe { scan::specials_16(bytes.as_ptr().add(i)) };
+                (shift, step) = (scan::SHIFT_16, 16);
+            } else {
+                (found, step) = scan::specials_up_to_8(&bytes[i..]);
+                shift = 3;
+            }
+            #[cfg(not(any(
+                all(
+                    target_arch = "aarch64",
+                    target_endian = "little",
+                    target_feature = "neon"
+                ),
+                all(target_arch = "x86_64", target_feature = "sse2"),
+            )))]
+            {
+                let _ = left;
+                (found, step) = scan::specials_up_to_8(&bytes[i..]);
+                shift = 3;
+            }
+            while found != 0 {
+                let at = i + (found.trailing_zeros() >> shift) as usize;
                 // SAFETY: `start..at` is inside `bytes`.
                 unsafe { append(out, bytes.as_ptr().add(start), at - start) };
-                match bytes[at] {
-                    b'&' => out.extend_from_slice(b"&amp;"),
-                    b'<' => out.extend_from_slice(b"&lt;"),
-                    b'>' => out.extend_from_slice(b"&gt;"),
-                    _ => out.extend_from_slice(b"&quot;"),
-                }
+                out.extend_from_slice(match bytes[at] {
+                    b'&' => b"&amp;",
+                    b'<' => b"&lt;",
+                    b'>' => b"&gt;",
+                    _ => b"&quot;",
+                });
                 start = at + 1;
-            }};
-        }
-        // Escapes the bytes that `$found` has a bit for, where the bit of
-        // the byte at `$base + n` is in the `n`th group of `1 << $shift`.
-        macro_rules! escape_found {
-            ($base:expr, $found:expr, $shift:expr) => {{
-                let mut found: u64 = $found;
-                while found != 0 {
-                    escape_at!($base + (found.trailing_zeros() >> $shift) as usize);
-                    found &= found - 1;
-                }
-            }};
-        }
-
-        let mut i = 0;
-        #[cfg(any(
-            all(
-                target_arch = "aarch64",
-                target_endian = "little",
-                target_feature = "neon"
-            ),
-            all(target_arch = "x86_64", target_feature = "sse2"),
-        ))]
-        while i + 16 <= bytes.len() {
-            // SAFETY: There are 16 bytes left at `i`.
-            let found = unsafe { scan::specials_16(bytes.as_ptr().add(i)) };
-            escape_found!(i, found, scan::SHIFT_16);
-            i += 16;
-        }
-        while i + 8 <= bytes.len() {
-            let word = u64::from_le_bytes(bytes[i..i + 8].try_into().unwrap());
-            escape_found!(i, scan::specials_8(word), 3);
-            i += 8;
-        }
-        while i < bytes.len() {
-            if scan::special(bytes[i]) {
-                escape_at!(i);
+                found &= found - 1;
             }
-            i += 1;
+            i += step;
         }
         // SAFETY: `start` is at most the length of `bytes`.
         unsafe { append(out, bytes.as_ptr().add(start), bytes.len() - start) };
@@ -262,60 +471,65 @@ impl Buffer {
         let _ = fmt::Write::write_fmt(self, format_args!("{value}"));
     }
 
-    pub(crate) extern "C" fn push_u64(&mut self, mut n: u64) {
-        let mut digits = [0u8; 20];
-        let mut i = digits.len();
-        loop {
-            i -= 1;
-            digits[i] = b'0' + (n % 10) as u8;
-            n /= 10;
-            if n == 0 {
-                break;
-            }
+    pub(crate) extern "C" fn push_u64(&mut self, n: u64) {
+        if self.room() < 20 {
+            return self.grow_push_u64(n);
         }
-        // SAFETY: `i..` is inside `digits`, which are all ASCII.
+        // SAFETY: We only append ASCII digits. A `u64` has at most 20 of
+        // them, which there's room for.
         unsafe {
-            append(
-                self.out.as_mut_vec(),
-                digits.as_ptr().add(i),
-                digits.len() - i,
-            )
-        };
+            let out = self.out.as_mut_vec();
+            let start = out.as_mut_ptr().add(out.len());
+            let len = if n < 100 {
+                // Both digits are written, and the second one is left out of
+                // the length if there's only one.
+                let pair = PAIRS.as_ptr().add(n as usize * 2).cast::<u16>();
+                let pair = u16::from_le(pair.read_unaligned());
+                let one = n < 10;
+                let digits = if one { pair >> 8 } else { pair };
+                start.cast::<u16>().write_unaligned(digits.to_le());
+                2 - one as usize
+            } else {
+                let len = digits(n);
+                write_digits(start.add(len), n);
+                len
+            };
+            out.set_len(out.len() + len);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    extern "C" fn grow_push_u64(&mut self, n: u64) {
+        self.grow(20);
+        self.push_u64(n)
     }
 
     /// Appends `n` with zeros in front of it until it's `width` long. If
     /// it's `negative`, a `-` comes first and counts towards the width.
-    pub(crate) fn push_padded(&mut self, mut negative: bool, mut n: u64, width: usize) {
-        // The 20 digits a `u64` can have, with room in front of them for as
-        // many zeros and the sign.
-        let mut out = [b'0'; 41];
-        let mut i = out.len();
-        loop {
-            i -= 1;
-            out[i] = b'0' + (n % 10) as u8;
-            n /= 10;
-            if n == 0 {
-                break;
+    pub(crate) fn push_padded(&mut self, negative: bool, n: u64, width: usize) {
+        let digits = digits(n);
+        let sign = negative as usize;
+        let len = width.max(digits + sign);
+        // SAFETY: We only append ASCII.
+        let out = unsafe { self.out.as_mut_vec() };
+        let zeros = len - sign - digits;
+        // The 8 are for the word of zeros, which is written whole.
+        out.reserve(len + 8);
+        // SAFETY: We reserved room for `len` bytes, which is the sign, the
+        // zeros and then the digits, and for the word on top of that.
+        unsafe {
+            let start = out.as_mut_ptr().add(out.len());
+            *start = b'-';
+            if zeros <= 8 {
+                // There are rarely more, and `write_bytes` is a call.
+                start.add(sign).cast::<[u8; 8]>().write_unaligned([b'0'; 8]);
+            } else {
+                start.add(sign).write_bytes(b'0', zeros);
             }
+            write_digits(start.add(len), n);
+            out.set_len(out.len() + len);
         }
-        let mut zeros = width.saturating_sub(out.len() - i + negative as usize);
-        if zeros > 20 {
-            if negative {
-                self.out.push('-');
-                negative = false;
-            }
-            while zeros > 20 {
-                self.out.push('0');
-                zeros -= 1;
-            }
-        }
-        i -= zeros;
-        if negative {
-            i -= 1;
-            out[i] = b'-';
-        }
-        // SAFETY: `i..` is inside `out`, which is all ASCII.
-        unsafe { append(self.out.as_mut_vec(), out.as_ptr().add(i), out.len() - i) };
     }
 
     /// Appends `value` with `decimals` digits after the point, which is
@@ -367,46 +581,193 @@ impl Buffer {
     }
 }
 
-/// Appends the `len` bytes at `src` to `out`.
+/// The digits of every number below 100, which lets us write two at a time.
+static PAIRS: [u8; 200] = {
+    let mut pairs = [0; 200];
+    let mut n = 0;
+    while n < 100 {
+        pairs[n * 2] = b'0' + (n / 10) as u8;
+        pairs[n * 2 + 1] = b'0' + (n % 10) as u8;
+        n += 1;
+    }
+    pairs
+};
+
+/// Returns how many digits `n` has.
+#[inline]
+fn digits(n: u64) -> usize {
+    // Setting the lowest bit only changes a zero, which has one digit too.
+    (n | 1).ilog10() as usize + 1
+}
+
+/// Writes the digits of `n` so that they end right before `end`.
 ///
-/// Most of what a template pushes is short, and calling `memcpy` for that
-/// costs more than the copy. Up to 32 bytes are copied here as two loads and
-/// two stores that overlap when `len` isn't a power of two.
+/// # Safety
+///
+/// There has to be room for all of the digits before `end`.
+#[inline]
+unsafe fn write_digits(end: *mut u8, mut n: u64) {
+    let mut at = end;
+    // SAFETY: The caller says that there's room for every digit, and each
+    // index into `PAIRS` is below 200.
+    unsafe {
+        while n >= 100 {
+            at = at.sub(2);
+            PAIRS
+                .as_ptr()
+                .add((n % 100) as usize * 2)
+                .copy_to_nonoverlapping(at, 2);
+            n /= 100;
+        }
+        if n >= 10 {
+            PAIRS
+                .as_ptr()
+                .add(n as usize * 2)
+                .copy_to_nonoverlapping(at.sub(2), 2);
+        } else {
+            *at.sub(1) = b'0' + n as u8;
+        }
+    }
+}
+
+/// Copies the `len` bytes at `src` to `dst`, and returns whether none of them
+/// has to be escaped. Most text doesn't, so this is all it takes.
+///
+/// # Safety
+///
+/// `src` has to be valid for reading `len` bytes, and `dst` for writing them.
+#[inline]
+unsafe fn copy_clean(src: *const u8, dst: *mut u8, len: usize) -> bool {
+    /// Copies the `T` at `at` and returns it as a word, where the bytes it
+    /// doesn't have are zero.
+    #[inline(always)]
+    unsafe fn copy<T: Copy + Into<u64>>(src: *const u8, dst: *mut u8, at: usize) -> u64 {
+        // SAFETY: The caller says that there's a `T` at `at` in both.
+        unsafe {
+            let value = src.add(at).cast::<T>().read_unaligned();
+            dst.add(at).cast::<T>().write_unaligned(value);
+            value.into()
+        }
+    }
+
+    // SAFETY: Each branch only copies what's inside of `len` bytes. The last
+    // copy of each ends at `len` and overlaps the one before it.
+    unsafe {
+        #[cfg(any(
+            all(
+                target_arch = "aarch64",
+                target_endian = "little",
+                target_feature = "neon"
+            ),
+            all(target_arch = "x86_64", target_feature = "sse2"),
+        ))]
+        if len >= 16 {
+            let mut i = 0;
+            while i + 16 < len {
+                if scan::copy_16(src.add(i), dst.add(i)) {
+                    return false;
+                }
+                i += 16;
+            }
+            return !scan::copy_16(src.add(len - 16), dst.add(len - 16));
+        }
+        let found = if len >= 8 {
+            let mut i = 0;
+            while i + 8 < len {
+                if scan::specials_8(copy::<u64>(src, dst, i)) != 0 {
+                    return false;
+                }
+                i += 8;
+            }
+            scan::specials_8(copy::<u64>(src, dst, len - 8))
+        } else if len >= 4 {
+            scan::specials_8(copy::<u32>(src, dst, 0) | copy::<u32>(src, dst, len - 4) << 32)
+        } else if len >= 2 {
+            scan::specials_8(copy::<u16>(src, dst, 0) | copy::<u16>(src, dst, len - 2) << 16)
+        } else if len == 1 {
+            *dst = *src;
+            scan::special(*src) as u64
+        } else {
+            0
+        };
+        found == 0
+    }
+}
+
+/// Copies the first and the last `size_of::<T>()` of the `len` bytes at `src`
+/// to `dst`, which is all of them if `len` is at most twice that.
+///
+/// # Safety
+///
+/// `len` has to be at least `size_of::<T>()`. `src` has to be valid for
+/// reading `len` bytes, and `dst` for writing them.
+#[inline(always)]
+unsafe fn copy_ends<T>(src: *const u8, dst: *mut u8, len: usize) {
+    let last = len - size_of::<T>();
+    // SAFETY: The caller says that both ends are inside `len` bytes which
+    // can be read from `src` and written to `dst`.
+    unsafe {
+        ptr::copy_nonoverlapping(src, dst, size_of::<T>());
+        ptr::copy_nonoverlapping(src.add(last), dst.add(last), size_of::<T>());
+    }
+}
+
+/// The longest that [`append_short`] copies.
+const SHORT: usize = 128;
+
+/// Appends the `len` bytes at `src` to `out`.
 ///
 /// # Safety
 ///
 /// `src` has to be valid for reading `len` bytes.
 #[inline(always)]
 unsafe fn append(out: &mut Vec<u8>, src: *const u8, len: usize) {
-    /// Copies the first and the last `size_of::<T>()` of `len` bytes.
-    #[inline(always)]
-    unsafe fn copy_ends<T>(src: *const u8, dst: *mut u8, len: usize) {
-        let last = len - size_of::<T>();
-        // SAFETY: The caller says that both ends are inside `len` bytes
-        // which can be read from `src` and written to `dst`.
-        unsafe {
-            let (start, end) = (
-                src.cast::<T>().read_unaligned(),
-                src.add(last).cast::<T>().read_unaligned(),
-            );
-            dst.cast::<T>().write_unaligned(start);
-            dst.add(last).cast::<T>().write_unaligned(end);
+    out.reserve(len);
+    // SAFETY: We reserved room for `len` bytes after the ones in `out`,
+    // which the caller says can be read from `src`.
+    unsafe {
+        if len <= SHORT {
+            append_short(out, src, len);
+        } else {
+            ptr::copy_nonoverlapping(src, out.as_mut_ptr().add(out.len()), len);
+            out.set_len(out.len() + len);
         }
     }
+}
 
-    out.reserve(len);
-    // SAFETY: We reserved room for `len` bytes after the ones in `out`, and
-    // each branch copies a `T` that's no larger than `len`.
+/// Appends the `len` bytes at `src` to `out`, which has to have room for
+/// them.
+///
+/// Most of what a template pushes is short, and calling `memcpy` for that
+/// costs more than the copy. The bytes are copied here as two blocks that
+/// overlap when `len` isn't a power of two.
+///
+/// # Safety
+///
+/// `len` has to be at most `SHORT`. `src` has to be valid for reading `len`
+/// bytes, and `out` has to have room for as many.
+#[inline(always)]
+unsafe fn append_short(out: &mut Vec<u8>, src: *const u8, len: usize) {
+    // SAFETY: The caller says that there's room for `len` bytes after the
+    // ones in `out`, and each branch copies blocks that are no larger.
     unsafe {
         let dst = out.as_mut_ptr().add(out.len());
-        match len {
-            0 => {}
-            1 => *dst = *src,
-            2..4 => copy_ends::<u16>(src, dst, len),
-            4..8 => copy_ends::<u32>(src, dst, len),
-            8..16 => copy_ends::<u64>(src, dst, len),
-            16..=32 => copy_ends::<u128>(src, dst, len),
-            _ => ptr::copy_nonoverlapping(src, dst, len),
+        if len <= 16 {
+            if len >= 8 {
+                copy_ends::<[u8; 8]>(src, dst, len);
+            } else if len >= 4 {
+                copy_ends::<[u8; 4]>(src, dst, len);
+            } else if len >= 2 {
+                copy_ends::<[u8; 2]>(src, dst, len);
+            } else if len == 1 {
+                *dst = *src;
+            }
+        } else if len <= 32 {
+            copy_ends::<[u8; 16]>(src, dst, len);
+        } else if len <= 64 {
+            copy_ends::<[u8; 32]>(src, dst, len);
+        } else {
+            copy_ends::<[u8; 64]>(src, dst, len);
         }
         out.set_len(out.len() + len);
     }
@@ -466,6 +827,41 @@ mod scan {
         let quote_amp = (word & repeat(QUOTE_AMP.0)) ^ repeat(QUOTE_AMP.1);
         let lt_gt = (word & repeat(LT_GT.0)) ^ repeat(LT_GT.1);
         !(nonzero(quote_amp) & nonzero(lt_gt)) & !LOW
+    }
+
+    /// Does what [`specials_8`] does for the first bytes of `bytes`, and
+    /// returns how many of them that was, which is 8 or all of them.
+    #[inline]
+    pub(super) fn specials_up_to_8(bytes: &[u8]) -> (u64, usize) {
+        let len = bytes.len().min(8);
+        let mut word = [0; 8];
+        word[..len].copy_from_slice(&bytes[..len]);
+        (specials_8(u64::from_le_bytes(word)), len)
+    }
+
+    /// Copies 16 bytes from `src` to `dst`, and returns whether any of them
+    /// is one of the four.
+    ///
+    /// # Safety
+    ///
+    /// `src` has to be valid for reading 16 bytes, and `dst` for writing them.
+    #[cfg(any(
+        all(
+            target_arch = "aarch64",
+            target_endian = "little",
+            target_feature = "neon"
+        ),
+        all(target_arch = "x86_64", target_feature = "sse2"),
+    ))]
+    #[inline]
+    pub(super) unsafe fn copy_16(src: *const u8, dst: *mut u8) -> bool {
+        // SAFETY: The caller says that there are 16 bytes at both.
+        unsafe {
+            let found = specials_16(src) != 0;
+            dst.cast::<u128>()
+                .write_unaligned(src.cast::<u128>().read_unaligned());
+            found
+        }
     }
 
     #[cfg(all(

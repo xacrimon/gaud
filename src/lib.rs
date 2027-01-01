@@ -467,7 +467,7 @@ pub mod __private {
         #[doc(hidden)]
         pub use super::{Attr as __GaudAttr, Node as __GaudNode, hand as __gaud_hand};
         pub use super::{ViaDisplay, ViaDisplayPiece, ViaText, ViaTextDisplay, ViaTextPiece};
-        pub use super::{ViaNothing, ViaNothingText, ViaRender, ViaValue};
+        pub use super::{ViaNothing, ViaNothingText, ViaOwnedText, ViaRender, ViaValue};
     }
 
     // The traits of each group share their method names, which the macro
@@ -581,6 +581,23 @@ pub mod __private {
 
         fn deref(&self) -> &Untexted<T> {
             &Untexted(PhantomData)
+        }
+    }
+
+    pub trait ViaOwnedText {
+        fn __gaud_attr(self, buf: &mut Buffer);
+        fn __gaud_attr_after(self, buf: &mut Buffer, html: &str);
+    }
+
+    impl ViaOwnedText for Attr<String> {
+        #[inline]
+        fn __gaud_attr(self, buf: &mut Buffer) {
+            buf.push_owned(self.0);
+        }
+
+        #[inline]
+        fn __gaud_attr_after(self, buf: &mut Buffer, html: &str) {
+            buf.push_owned_after(html, self.0);
         }
     }
 

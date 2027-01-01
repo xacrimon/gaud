@@ -81,3 +81,73 @@ fn appends_to_what_is_there() {
         "<p>a &lt; b &amp;&amp; &quot;c&quot; &gt; d, and then enough to fill a block",
     );
 }
+
+/// Markup is copied as two blocks that overlap, with a size that depends on
+/// its length, so this pushes every length around those sizes. A buffer
+/// that's empty has to grow for each of them, and the other one doesn't.
+#[test]
+fn markup_of_every_length() {
+    let html: String = ('a'..='z').chain('0'..='9').cycle().take(300).collect();
+    for len in 0..=html.len() {
+        for capacity in [0, 1024] {
+            let mut buf = Buffer::with_capacity(capacity);
+            buf.push_unescaped("<");
+            buf.push_unescaped(&html[..len]);
+            buf.push_unescaped(">");
+            assert_eq!(buf.as_str(), format!("<{}>", &html[..len]), "{len}");
+        }
+    }
+}
+
+/// A template pushes its markup with the function for how long it is, and
+/// markup of up to four bytes as a number.
+#[test]
+fn markup_in_a_template() {
+    fn rendered(write: impl Fn(&mut Buffer)) -> String {
+        // Nothing fits at first, so each kind of push has to grow once.
+        let mut buf = Buffer::new();
+        write(&mut buf);
+        write(&mut buf);
+        buf.into_string()
+    }
+
+    macro_rules! check {
+        ($($html:literal)*) => {$(
+            // The splice keeps the text on both sides of it apart.
+            let twice = rendered(|buf| gaud::html_to!(buf, ($html.len()) $html (0) $html));
+            let once = format!("{}{}0{}", $html.len(), $html, $html);
+            assert_eq!(twice, format!("{once}{once}"));
+        )*};
+    }
+    check! {
+        "a" "ab" "abc" "abcd" "abcde" "abcdefgh" "abcdefghi" "é" "→" "é→" "ab→"
+        "0123456789abcdef" "0123456789abcdefg"
+        "0123456789abcdef0123456789abcdef" "0123456789abcdef0123456789abcdefg"
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefg"
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefg"
+    }
+}
+
+/// The digits are written two at a time from the end, so this has numbers
+/// with every count of them and the ones next to where that changes.
+#[test]
+fn integers() {
+    use gaud::RenderExt;
+
+    let mut numbers = vec![0_u64, u64::MAX];
+    let mut power = 1_u64;
+    for _ in 0..20 {
+        numbers.extend([power - 1, power, power + 1, power / 3 * 2]);
+        power = power.saturating_mul(10);
+    }
+    numbers.extend(0..1000);
+    for n in numbers {
+        assert_eq!(n.render(), n.to_string());
+        let signed = n as i64;
+        assert_eq!(signed.render(), signed.to_string());
+        assert_eq!((n as u8).render(), (n as u8).to_string());
+        assert_eq!((n as i16).render(), (n as i16).to_string());
+    }
+}

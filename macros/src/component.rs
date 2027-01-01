@@ -465,13 +465,11 @@ impl Component {
         };
         self.value(code, "::gaud::Scope::template", closure);
 
+        // The template is called right here, so that it ends up in this
+        // function and not in one of its own that only this calls.
         let mut body = Code::default();
-        body.src(at, "::gaud::__private::call");
-        body.parens(at, |code| {
-            code.src(at, "&");
-            closure(code);
-            code.src(at, ", __gaud_buf");
-        });
+        closure(&mut body);
+        body.src(at, "(__gaud_buf)");
         self.renderer(code, "component", Params::Passed(&self.params), body);
         self.around_record(code);
 
@@ -520,9 +518,8 @@ impl Component {
         let at = self.at();
         self.as_written(code);
         let mut body = Code::default();
-        body.src(at, "::gaud::Render::render_to");
+        body.src(at, "::gaud::Html::render_once");
         body.parens(at, |code| {
-            code.src(at, "&");
             self.call(code, self.name.clone(), |code| {
                 self.names(code, &self.params);
             });

@@ -94,12 +94,11 @@ pub(crate) unsafe fn render_template<F: Fn(&mut Buffer)>(
     )
 }
 
-/// Renders the template of a component.
+/// Renders the template of a component that was made into an `Html`.
 ///
-/// This is where the code of the template ends up, and it's never inlined.
-/// A component can be rendered in place and through an `Html`, and from many
-/// places. Left to itself the compiler copies the template into some of
-/// those, which adds up to more than the calls do.
+/// This is never inlined, so that every `Html` of the component shares one
+/// copy of the template. A component that's rendered in place has the
+/// template in its own function and doesn't come through here.
 #[doc(hidden)]
 #[inline(never)]
 pub fn call<F: Fn(&mut Buffer)>(template: &F, buf: &mut Buffer) {
