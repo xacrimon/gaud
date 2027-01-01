@@ -1,5 +1,8 @@
 # gaud
 
+[![crates.io](https://img.shields.io/crates/v/gaud.svg)](https://crates.io/crates/gaud)
+[![docs.rs](https://img.shields.io/docsrs/gaud)](https://docs.rs/gaud)
+
 Lazy HTML templates for Rust that compile fast with tiny code size.
 
 ```rust
