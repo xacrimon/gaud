@@ -1,6 +1,6 @@
 [package]
 name = "gaud_macros"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 license = "MIT"
 description = "Internal crate. Use `gaud` instead."
