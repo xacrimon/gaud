@@ -21,185 +21,182 @@
 //! which renders it around a closure that the block is passed as.
 
 use crate::ast::Fragment;
-use crate::generate::{self, Halves};
-use proc_macro2::{Ident, Span, TokenStream, TokenTree};
-use quote::{format_ident, quote, quote_spanned};
-use syn::parse::{Parse, ParseStream};
-use syn::spanned::Spanned;
-use syn::visit_mut::{self, VisitMut};
-use syn::{Attribute, Error, FnArg, GenericArgument, GenericParam, Lifetime, Macro, Pat};
-use syn::{PathArguments, ReceiverKind, Result, ReturnType, Safety, Signature, Type, Visibility};
-use syn::{braced, parse_quote};
+use crate::generate;
+use crate::tokens::{Code, Error, Input, Result, Tokens};
+use crate::tokens::{is_group, is_ident, is_punct, len_until};
+use proc_macro::{Delimiter, Group, Ident, Punct, Spacing, Span, TokenStream, TokenTree};
 
 /// The function that `#[component]` is on.
-///
-/// The body is left as tokens. Parsing it takes longer than everything else
-/// that's done here, and all we need from it is the template at its end.
-pub struct Component {
-    attrs: Vec<Attribute>,
-    vis: Visibility,
-    sig: Signature,
-    body: TokenStream,
+struct Component {
+    docs: Tokens,
+    attrs: Tokens,
+    /// Whether there's an `#[inline]` among the attributes.
+    is_inline: bool,
+    vis: Tokens,
+    is_async: bool,
+    name: Ident,
+    /// The parameters in the `<>`, which start with the lifetime of the scope.
+    generics: Tokens,
+    receiver: Option<Receiver>,
+    context: Ident,
+    context_type: Tokens,
+    params: Vec<Param>,
+    /// The return type, which is an `Html`.
+    html: Tokens,
+    where_clause: Tokens,
+    body: Group,
 }
 
-impl Parse for Component {
-    fn parse(input: ParseStream) -> Result<Self> {
-        let attrs = input.call(Attribute::parse_outer)?;
-        let (vis, sig) = (input.parse()?, input.parse()?);
-        let body;
-        braced!(body in input);
-        Ok(Component {
-            attrs,
-            vis,
-            sig,
-            body: body.parse()?,
-        })
-    }
+#[derive(Clone, Copy, PartialEq)]
+enum Receiver {
+    Value,
+    Reference,
 }
 
 /// A parameter after the context.
 struct Param {
     /// What it's called or taken apart as by the body.
-    pattern: Pat,
+    pattern: Tokens,
     /// What the functions that only pass it along call it.
     name: Ident,
-    ty: Type,
+    ty: Tokens,
 }
 
-/// What the generated functions have in common.
-struct Parts {
-    docs: Vec<Attribute>,
-    attrs: Vec<Attribute>,
-    vis: Visibility,
-    name: Ident,
-    generics: syn::Generics,
-    /// `self,` or `&'cx self,` for a method.
-    receiver: Option<TokenStream>,
-    context: Ident,
-    context_type: Type,
-    params: Vec<Param>,
-    /// The return type, which is an `Html`.
-    html: Type,
-    body: TokenStream,
-}
-
-pub fn expand(component: Component) -> Result<TokenStream> {
-    let is_async = component.sig.asyncness.is_some();
-    let is_owned = component.sig.receiver().is_some_and(by_value);
-    let parts = Parts::new(component)?;
-    if is_async {
+pub fn expand(input: Input) -> Result<Code> {
+    let component = Component::parse(input)?;
+    let mut code = Code::default();
+    if component.is_async {
         // A template can't wait for anything, so there's nothing for one to
         // call. The `Html` is awaited outside of a template and then put in.
-        let asyncness = Some(quote!(async));
-        return Ok(parts.as_written(asyncness));
+        component.as_written(&mut code);
+        return Ok(code);
     }
 
-    let Some(tail) = Tail::of(&parts.body)? else {
-        return Ok(parts.expand_value());
+    let Some(tail) = Tail::of(&component.body)? else {
+        component.expand_value(&mut code);
+        return Ok(code);
     };
     let can_be_lent = |param: &Param| is_html(&param.ty) || is_copy(&param.ty);
-    if tail.statements.is_empty() && !is_owned && parts.params.iter().all(can_be_lent) {
-        parts.expand_function(&tail)
+    if tail.statements.is_empty()
+        && component.receiver != Some(Receiver::Value)
+        && component.params.iter().all(can_be_lent)
+    {
+        component.expand_function(&mut code, &tail)?;
     } else {
-        parts.expand_closure(&tail)
+        component.expand_closure(&mut code, tail)?;
     }
+    Ok(code)
 }
 
-impl Parts {
-    fn new(component: Component) -> Result<Parts> {
-        let Component {
-            attrs,
-            vis,
-            sig,
-            body,
-        } = component;
-        let cant = |what: &dyn Spanned, why: &str| Err(Error::new(what.span(), why));
-
-        if let Safety::Unsafe(unsafety) = &sig.safety {
-            return cant(unsafety, "a component can't be `unsafe`");
+impl Component {
+    fn parse(mut input: Input) -> Result<Component> {
+        let (mut docs, mut attrs, mut is_inline) = (Tokens::new(), Tokens::new(), false);
+        while input.is('#') {
+            let hash = input.next();
+            let Some(group) = input.eat_group(Delimiter::Bracket) else {
+                return Err(input.error("expected `[`"));
+            };
+            let name = group.stream().into_iter().next();
+            let is = |what| name.as_ref().is_some_and(|name| is_ident(name, what));
+            is_inline |= is("inline");
+            let list = if is("doc") { &mut docs } else { &mut attrs };
+            list.extend(hash);
+            list.push(group.into());
         }
-        let ReturnType::Type(_, output) = &sig.output else {
-            return cant(&sig, "a component has to return an `Html`");
+
+        let mut vis = Tokens::new();
+        if input.is_ident("pub") {
+            vis.extend(input.next());
+            vis.extend(input.eat_group(Delimiter::Parenthesis).map(TokenTree::from));
+        }
+
+        let is_async = input.eat_ident("async");
+        for keyword in ["const", "unsafe", "extern"] {
+            if input.is_ident(keyword) {
+                let message = format!("a component can't be `{keyword}`");
+                return Err(input.error(&message));
+            }
+        }
+        if !input.eat_ident("fn") {
+            return Err(input.error("expected `fn`, as only a function can be a component"));
+        }
+        let Some(TokenTree::Ident(name)) = input.next() else {
+            return Err(input.error("expected the name of the component"));
         };
 
         // Signatures are made of tokens that are where the user's function
         // is. The macro's own spans change whenever a line is added above it,
         // and then everything that calls the component is checked again.
-        let at = sig.ident.span();
-        let cx_lifetime = Lifetime::new("'cx", at);
-        let mut generics = sig.generics.clone();
-        // What a component is given ends up in an `Html<'cx>`, so all of it has
-        // to live that long.
-        for param in &mut generics.params {
-            match param {
-                GenericParam::Lifetime(param) if param.lifetime == cx_lifetime => {
-                    return cant(
-                        param,
-                        "`'cx` is what a component names the scope's lifetime",
-                    );
-                }
-                GenericParam::Lifetime(param) => param.bounds.push(cx_lifetime.clone()),
-                GenericParam::Type(param) => param.bounds.push(parse_quote!(#cx_lifetime)),
-                GenericParam::Const(_) => {}
-            }
+        let at = name.span();
+        let generics = generics(&mut input, at)?;
+        let Some(inputs) = input.eat_group(Delimiter::Parenthesis) else {
+            return Err(input.error("expected the parameters of the component"));
+        };
+        if !(input.eat('-') && input.eat('>')) {
+            return Err(Error::new(at, "a component has to return an `Html`"));
         }
-        generics.params.insert(0, parse_quote!(#cx_lifetime));
+        let is_body = |token: &TokenTree| is_group(token, Delimiter::Brace);
+        let len = len_until(input.rest(), |token| {
+            is_body(token) || is_ident(token, "where")
+        });
+        let html = elided(input.take(len), at);
+        let len = len_until(input.rest(), is_body);
+        let where_clause = input.take(len);
+        let Some(body) = input.eat_group(Delimiter::Brace) else {
+            return Err(input.error("expected the body of the component"));
+        };
 
-        let mut inputs = sig.inputs.iter().peekable();
-        let mut receiver = None;
-        if let Some(FnArg::Receiver(this)) = inputs.peek() {
-            receiver = Some(match &this.kind {
-                ReceiverKind::Value if this.mutability.is_none() => quote_spanned!(at=> self,),
-                ReceiverKind::Reference(_, _, None) => quote_spanned!(at=> &#cx_lifetime self,),
-                _ => return cant(this, "a component can only take `self` or `&self`"),
-            });
-            inputs.next();
-        }
-
+        let mut inputs = Input::of(&inputs);
+        let receiver = receiver(&mut inputs)?;
         let context_message =
             "the first parameter of a component is its context, like `cx: &Scope`";
-        let Some(FnArg::Typed(context)) = inputs.next() else {
-            return cant(&sig.inputs, context_message);
-        };
-        let (Pat::Ident(name), Type::Reference(_)) = (&*context.pat, &*context.ty) else {
-            return cant(context, context_message);
-        };
-        let context_name = name.ident.clone();
-        let elided = |ty: &Type| {
-            let mut ty = ty.clone();
-            Elided(&cx_lifetime).visit_type_mut(&mut ty);
-            ty
+        let context_at = inputs.span();
+        let (context, context_type) = match parameter(&mut inputs) {
+            Some((pattern, ty)) if ty.first().is_some_and(|token| is_punct(token, '&')) => {
+                match &*pattern {
+                    [token @ TokenTree::Ident(name)] if !is_ident(token, "_") => {
+                        (name.clone(), elided(ty, at))
+                    }
+                    _ => return Err(Error::new(context_at, context_message)),
+                }
+            }
+            _ => return Err(Error::new(context_at, context_message)),
         };
 
         let mut params = Vec::new();
-        for (i, input) in inputs.enumerate() {
-            let FnArg::Typed(input) = input else {
-                return cant(input, "`self` has to come first");
+        while !inputs.is_empty() {
+            let is_self = inputs.is_ident("self");
+            let start = inputs.span();
+            let Some((pattern, ty)) = parameter(&mut inputs) else {
+                let message = if is_self {
+                    "`self` has to come first"
+                } else {
+                    "expected a parameter with its type, like `name: &str`"
+                };
+                return Err(Error::new(start, message));
             };
             params.push(Param {
-                pattern: (*input.pat).clone(),
-                name: format_ident!("__gaud_arg{i}", span = at),
-                ty: elided(&input.ty),
+                pattern,
+                name: Ident::new(&format!("__gaud_arg{}", params.len()), at),
+                ty: elided(ty, at),
             });
         }
 
-        let (docs, attrs) = attrs
-            .into_iter()
-            .partition(|attr| attr.path().is_ident("doc"));
-        Ok(Parts {
+        Ok(Component {
             docs,
             attrs,
+            is_inline,
             vis,
+            is_async,
+            name,
             generics,
             receiver,
-            context: context_name,
-            context_type: elided(&context.ty),
+            context,
+            context_type,
             params,
-            // The type is kept as it was written, so that it counts as a use of
-            // what the `Html` in it was imported as.
-            html: elided(output),
+            html,
+            where_clause,
             body,
-            name: sig.ident,
         })
     }
 
@@ -209,254 +206,316 @@ impl Parts {
 
     /// Returns the name of one of the hidden functions.
     fn hidden(&self, what: &str) -> Ident {
-        format_ident!("__gaud_{what}_{}", self.name)
+        generate::hidden(what, &self.name)
     }
 
-    /// Returns `self.` for a method, as that's what its functions are called on.
-    fn on_self(&self) -> Option<TokenStream> {
-        let at = self.at();
-        self.receiver.as_ref().map(|_| quote_spanned!(at=> self.))
-    }
-
-    /// The parameters of a function that only passes them along.
-    fn passed(params: &[Param]) -> TokenStream {
-        let (names, types) = (params.iter().map(|p| &p.name), params.iter().map(|p| &p.ty));
-        quote!(#(#names: #types,)*)
-    }
-
-    /// The parameters of the function that the body is in.
-    fn taken(params: &[Param]) -> TokenStream {
-        let (patterns, types) = (
-            params.iter().map(|p| &p.pattern),
-            params.iter().map(|p| &p.ty),
-        );
-        quote!(#(#patterns: #types,)*)
-    }
-
-    fn names(params: &[Param]) -> TokenStream {
-        let names = params.iter().map(|param| &param.name);
-        quote!(#(#names,)*)
-    }
-
-    /// Returns an `#[inline]`, unless the component has one of its own.
-    fn inline(&self, how: TokenStream) -> Option<TokenStream> {
-        let is_inline = |attr: &Attribute| attr.path().is_ident("inline");
-        (!self.attrs.iter().any(is_inline)).then(|| quote!(#[inline #how]))
-    }
-
-    /// Returns a function that takes the receiver and the context, then `params`.
-    fn function(
-        &self,
-        name: &Ident,
-        params: TokenStream,
-        output: Option<TokenStream>,
-        body: TokenStream,
-    ) -> TokenStream {
-        let Parts {
-            attrs,
-            vis,
-            generics,
-            receiver,
-            context,
-            context_type,
-            ..
-        } = self;
-        let where_clause = &generics.where_clause;
-        quote_spanned! {self.at()=>
-            #(#attrs)*
-            #vis fn #name #generics(
-                #receiver
-                #context: #context_type,
-                #params
-            ) #output #where_clause { #body }
-        }
-    }
-
-    /// Does what [`function`](Parts::function) does for one that renders
-    /// into a buffer.
-    fn renderer(&self, name: &Ident, params: TokenStream, body: TokenStream) -> TokenStream {
-        let at = self.at();
-        let params = quote_spanned!(at=> #params __gaud_buf: &mut ::gaud::Buffer,);
-        let function = self.function(name, params, None, body);
-        // Left to itself the compiler copies a template into some of what
-        // calls it, which adds up to more than the calls do.
-        let inline = self.inline(quote!((never)));
-        let allow = allow();
-        quote! {
-            #inline
-            #[doc(hidden)]
-            #allow
-            #function
-        }
-    }
-
-    /// Returns the function that gives an `Html`, with `closure` as what
-    /// renders it. `keep` is the function of the scope that takes that.
-    fn value(&self, keep: &str, closure: TokenStream) -> TokenStream {
-        let Parts {
-            docs,
-            context,
-            html,
-            ..
-        } = self;
-        let at = self.at();
-        let keep = Ident::new(keep, at);
-        let body = quote_spanned! {at=>
-            ::gaud::Scope::#keep(
-                <_ as ::gaud::__private::Hand<::gaud::Scope>>::hand(#context),
-                #closure,
-            )
-        };
-        let output = Some(quote_spanned!(at=> -> #html));
-        let function = self.function(&self.name, Parts::passed(&self.params), output, body);
-        let inline = self.inline(quote!());
-        let allow = allow();
-        quote! {
-            #(#docs)*
-            #inline
-            #allow
-            #function
-        }
-    }
-
-    /// Returns the function the way the user wrote it, apart from lifetimes.
-    fn as_written(&self, asyncness: Option<TokenStream>) -> TokenStream {
-        let Parts {
-            docs,
-            attrs,
-            vis,
+    /// Adds `function` with the attributes, receiver and context that all of
+    /// them have.
+    fn function(&self, code: &mut Code, function: Function) {
+        let Function {
             name,
-            generics,
-            receiver,
-            context,
-            context_type,
-            html,
+            is_hidden,
+            inline,
+            params,
+            last_params,
+            output,
             body,
-            ..
-        } = self;
-        let params = Parts::taken(&self.params);
-        let where_clause = &generics.where_clause;
-        quote_spanned! {self.at()=>
-            #(#docs)*
-            #[allow(clippy::elidable_lifetime_names, clippy::needless_lifetimes)]
-            #(#attrs)*
-            #vis #asyncness fn #name #generics(
-                #receiver
-                #context: #context_type,
-                #params
-            ) -> #html #where_clause { #body }
+        } = function;
+        let (at, call_site) = (self.at(), Span::call_site());
+
+        if is_hidden {
+            code.src(call_site, "#[doc(hidden)]");
+        } else {
+            code.copy(&self.docs);
+        }
+        if !self.is_inline {
+            code.src(call_site, inline);
+        }
+        let allow = self.allow(&name, is_hidden, params.of());
+        if !allow.is_empty() {
+            code.src(call_site, &format!("#[allow({allow})]"));
+        }
+        code.copy(&self.attrs);
+        code.copy(&self.vis);
+        code.src(at, if self.is_async { "async fn" } else { "fn" });
+        code.push(name);
+        code.copy(&self.generics);
+        code.parens(at, |code| {
+            match self.receiver {
+                Some(Receiver::Value) => code.src(at, "self,"),
+                Some(Receiver::Reference) => code.src(at, "&'cx self,"),
+                None => {}
+            }
+            code.push(self.context.clone());
+            code.src(at, ":");
+            code.copy(&self.context_type);
+            code.src(at, ",");
+            for param in params.of() {
+                match params {
+                    Params::Written(_) => code.copy(&param.pattern),
+                    Params::Passed(_) => code.push(param.name.clone()),
+                }
+                code.src(at, ":");
+                code.copy(&param.ty);
+                code.src(at, ",");
+            }
+            code.src(at, last_params);
+        });
+        if !output.is_empty() {
+            code.src(at, "->");
+            code.extend(output);
+        }
+        code.copy(&self.where_clause);
+        code.braces(at, |code| code.extend(body));
+    }
+
+    /// Returns the lints to turn off for a function.
+    ///
+    /// They take it for something that the user wrote, because of where its
+    /// tokens are, and would complain about our side of it.
+    fn allow(&self, name: &Ident, is_hidden: bool, params: &[Param]) -> String {
+        let mut allow = String::new();
+        if is_hidden {
+            if name.to_string().contains(|c: char| c.is_uppercase()) {
+                allow.push_str("non_snake_case,");
+            }
+            // The context, the buffer and a `self` come on top of these.
+            if params.len() > 4 {
+                allow.push_str("clippy::too_many_arguments,");
+            }
+            if params.iter().any(|param| owns_html(&param.ty)) {
+                allow.push_str("clippy::needless_pass_by_value,");
+            }
+        } else {
+            // It's not needed if the component is only used in templates.
+            allow.push_str("dead_code,");
+        }
+        // A lifetime that's only there once could've been left out.
+        let has_lifetime = |param: &Param| param.ty.iter().any(|token| is_punct(token, '\''));
+        if self.receiver.is_none() && !params.iter().any(has_lifetime) {
+            allow.push_str("clippy::elidable_lifetime_names, clippy::needless_lifetimes,");
+        }
+        allow
+    }
+
+    /// Adds one of the hidden functions, which renders into a buffer.
+    fn renderer(&self, code: &mut Code, what: &str, params: Params, body: Code) {
+        self.function(
+            code,
+            Function {
+                name: self.hidden(what),
+                is_hidden: true,
+                // Left to itself the compiler copies a template into some of
+                // what calls it, which adds up to more than the calls do.
+                inline: "#[inline(never)]",
+                params,
+                last_params: "__gaud_buf: &mut ::gaud::Buffer",
+                output: Code::default(),
+                body,
+            },
+        );
+    }
+
+    /// Adds the function that gives an `Html`, with `closure` as what renders
+    /// it. `keep` is the function of the scope that takes that.
+    fn value(&self, code: &mut Code, keep: &str, closure: impl FnOnce(&mut Code)) {
+        let at = self.at();
+        let mut body = Code::default();
+        body.src(at, keep);
+        body.parens(at, |code| {
+            code.src(at, "::gaud::__private::scope");
+            code.parens(at, |code| code.push(self.context.clone()));
+            code.src(at, ",");
+            closure(code);
+        });
+        self.function(
+            code,
+            Function {
+                name: self.name.clone(),
+                is_hidden: false,
+                inline: "#[inline]",
+                params: Params::Passed(&self.params),
+                last_params: "",
+                output: self.html.iter().cloned().collect(),
+                body,
+            },
+        );
+    }
+
+    /// Adds the function the way the user wrote it, apart from lifetimes.
+    fn as_written(&self, code: &mut Code) {
+        self.function(
+            code,
+            Function {
+                name: self.name.clone(),
+                is_hidden: false,
+                inline: "",
+                params: Params::Written(&self.params),
+                last_params: "",
+                output: self.html.iter().cloned().collect(),
+                body: self.body.stream().into_iter().collect(),
+            },
+        );
+    }
+
+    /// Adds a call to one of the functions with the receiver, the context and
+    /// then what `args` adds.
+    fn call(&self, code: &mut Code, name: Ident, args: impl FnOnce(&mut Code)) {
+        let at = self.at();
+        if self.receiver.is_some() {
+            code.src(at, "self.");
+        }
+        code.push(name);
+        code.parens(at, |code| {
+            code.push(self.context.clone());
+            code.src(at, ",");
+            args(code);
+        });
+    }
+
+    /// Adds the names of `params`, as what's passed to another function.
+    fn names(&self, code: &mut Code, params: &[Param]) {
+        for param in params {
+            code.push(param.name.clone());
+            code.src(self.at(), ",");
         }
     }
 
     /// Expands a component that's only a template.
-    fn expand_function(&self, tail: &Tail) -> Result<TokenStream> {
+    fn expand_function(&self, code: &mut Code, tail: &Tail) -> Result<()> {
         let at = self.at();
-        let (component, context, on_self) =
-            (self.hidden("component"), &self.context, self.on_self());
-
-        // An `Html` can be rendered more than once, so what it was given is
-        // lent out every time.
-        let lent = self.params.iter().map(|Param { name, ty, .. }| match ty {
-            Type::Reference(_) => quote!(#name),
-            _ if is_option_of(ty, is_owned_html) => {
-                quote_spanned!(at=> #name.as_ref().map(::gaud::Html::by_ref))
-            }
-            _ if is_owned_html(ty) => quote_spanned!(at=> #name.by_ref()),
-            _ => quote!(#name),
-        });
-        let value = self.value(
-            "html",
-            quote_spanned! {at=>
-                move |__gaud_buf: &mut ::gaud::Buffer| {
-                    #on_self #component(#context, #(#lent,)* __gaud_buf)
+        self.value(code, "::gaud::Scope::html", |code| {
+            code.src(at, "move |__gaud_buf|");
+            self.call(code, self.hidden("component"), |code| {
+                // An `Html` can be rendered more than once, so what it was
+                // given is lent out every time.
+                for Param { name, ty, .. } in &self.params {
+                    code.push(name.clone());
+                    if is_owned_html(ty) {
+                        code.src(at, ".by_ref()");
+                    } else if owns_html(ty) {
+                        code.src(at, ".as_ref().map(::gaud::Html::by_ref)");
+                    }
+                    code.src(at, ",");
                 }
-            },
-        );
+                code.src(at, "__gaud_buf");
+            });
+        });
 
-        let Some((block, given, Halves { before, after })) = self.halves(tail) else {
-            let render = tail.render()?;
-            let component = self.renderer(&component, Parts::taken(&self.params), render);
-            let around = self.around_record();
-            return Ok(quote!(#value #component #around));
+        let block = self.block();
+        let split_at = block.and_then(|(block, _)| self.used_once(block));
+        let rendered = generate::render(&tail.fragment, split_at.as_deref())?;
+        let body = self.with_imports(tail, rendered.uses_scope, rendered.code);
+        let (Some((block, given)), Some(after)) = (block, rendered.after) else {
+            self.renderer(code, "component", Params::Written(&self.params), body);
+            self.around_record(code);
+            return Ok(());
         };
 
         // What comes before the block is a function that's shared by the two
         // ways to call this. The code of the block stays where it was written.
-        let open = self.hidden("open");
-        let names = Parts::names(given);
-        let opened = quote_spanned!(at=> #on_self #open(#context, #names __gaud_buf););
-        let before = self.renderer(&open, Parts::taken(given), before);
-        let block_name = &block.name;
-        let whole = self.renderer(
-            &component,
-            Parts::passed(&self.params),
-            quote_spanned! {at=>
-                #opened
-                ::gaud::Render::render_to(&#block_name, __gaud_buf);
-                #after
-            },
-        );
-        let around = self.around(quote_spanned! {at=>
-            #opened
-            __gaud_block(__gaud_buf);
-            #after
+        self.renderer(code, "open", Params::Written(given), body);
+        let around = |block: &mut dyn FnMut(&mut Code)| {
+            let mut code = Code::default();
+            self.call(&mut code, self.hidden("open"), |code| {
+                self.names(code, given);
+                code.src(at, "__gaud_buf");
+            });
+            code.src(at, ";");
+            block(&mut code);
+            code.copy(after.tokens());
+            code
+        };
+        let with_html = around(&mut |code| {
+            code.src(at, "::gaud::Render::render_to");
+            code.parens(at, |code| {
+                code.src(at, "&");
+                code.push(block.name.clone());
+                code.src(at, ", __gaud_buf");
+            });
+            code.src(at, ";");
         });
-        Ok(quote!(#value #before #whole #around))
+        let with_closure = around(&mut |code| code.src(at, "__gaud_block(__gaud_buf);"));
+        self.renderer(code, "component", Params::Passed(&self.params), with_html);
+        self.around(code, given, with_closure);
+        Ok(())
     }
 
     /// Expands a component that has statements to run or arguments to own.
-    fn expand_closure(&self, tail: &Tail) -> Result<TokenStream> {
+    fn expand_closure(&self, code: &mut Code, tail: Tail) -> Result<()> {
         let at = self.at();
-        let (template, context, on_self) = (self.hidden("template"), &self.context, self.on_self());
-        let names = Parts::names(&self.params);
-        let closure = quote_spanned!(at=> #on_self #template(#context, #names));
-
-        let value = self.value("template", closure.clone());
-        let component = self.renderer(
-            &self.hidden("component"),
-            Parts::passed(&self.params),
-            quote_spanned!(at=> ::gaud::__private::call(&#closure, __gaud_buf)),
-        );
-        let around = self.around_record();
-
-        let returned = quote_spanned! {at=>
-            -> impl ::core::ops::Fn(&mut ::gaud::Buffer)
-                + ::core::marker::Send
-                + ::core::marker::Sync
-                + 'cx
+        let closure = |code: &mut Code| {
+            self.call(code, self.hidden("template"), |code| {
+                self.names(code, &self.params);
+            });
         };
-        let (statements, code) = (&tail.statements, tail.closure()?);
-        let allow = allow();
-        let template = self.function(
-            &template,
-            Parts::taken(&self.params),
-            Some(returned),
-            quote!(#statements #code),
+        self.value(code, "::gaud::Scope::template", closure);
+
+        let mut body = Code::default();
+        body.src(at, "::gaud::__private::call");
+        body.parens(at, |code| {
+            code.src(at, "&");
+            closure(code);
+            code.src(at, ", __gaud_buf");
+        });
+        self.renderer(code, "component", Params::Passed(&self.params), body);
+        self.around_record(code);
+
+        let rendered = generate::render(&tail.fragment, None)?;
+        let mut closure = Code::default();
+        closure.src(at, "move |__gaud_buf: &mut ::gaud::Buffer|");
+        closure.braces(at, |code| code.extend(rendered.code));
+        let closure = self.with_imports(&tail, rendered.uses_scope, closure);
+        let mut body: Code = tail.statements.into_iter().collect();
+        body.extend(closure);
+        let mut output = Code::default();
+        output.src(at, "impl ::gaud::__private::Template + 'cx");
+        self.function(
+            code,
+            Function {
+                name: self.hidden("template"),
+                is_hidden: true,
+                inline: "",
+                params: Params::Written(&self.params),
+                last_params: "",
+                output,
+                body,
+            },
         );
-        Ok(quote! {
-            #value
-            #component
-            #around
-            #[doc(hidden)]
-            #allow
-            #template
-        })
+        Ok(())
+    }
+
+    /// Returns `inner`, which is made from the template, with the import of
+    /// what it uses in front of it.
+    fn with_imports(&self, tail: &Tail, uses_scope: bool, inner: Code) -> Code {
+        let at = Span::call_site();
+        let mut code = Code::default();
+        generate::imports(&mut code, &tail.macro_path);
+        if !uses_scope {
+            // A component has to take a context even if it has no use for it.
+            code.src(at, "let _ =");
+            code.push(self.context.clone());
+            code.src(at, ";");
+        }
+        code.extend(inner);
+        code
     }
 
     /// Expands a component that gets its `Html` from more than one place.
-    fn expand_value(&self) -> TokenStream {
-        let (name, context, on_self) = (&self.name, &self.context, self.on_self());
-        let names = Parts::names(&self.params);
-        let value = self.as_written(None);
-        let component = self.renderer(
-            &self.hidden("component"),
-            Parts::passed(&self.params),
-            quote_spanned! {self.at()=>
-                ::gaud::Render::render_to(&#on_self #name(#context, #names), __gaud_buf)
-            },
-        );
-        let around = self.around_record();
-        quote!(#value #component #around)
+    fn expand_value(&self, code: &mut Code) {
+        let at = self.at();
+        self.as_written(code);
+        let mut body = Code::default();
+        body.src(at, "::gaud::Render::render_to");
+        body.parens(at, |code| {
+            code.src(at, "&");
+            self.call(code, self.name.clone(), |code| {
+                self.names(code, &self.params);
+            });
+            code.src(at, ", __gaud_buf");
+        });
+        self.renderer(code, "component", Params::Passed(&self.params), body);
+        self.around_record(code);
     }
 
     /// Splits the last parameter off if it's one that takes a block.
@@ -465,150 +524,223 @@ impl Parts {
         is_html(&block.ty).then_some((block, given))
     }
 
-    /// Returns the parameter that the block goes in and those before it, with
-    /// the code that goes around it if the template can be split there.
-    fn halves(&self, tail: &Tail) -> Option<(&Param, &[Param], Halves)> {
-        let (block, given) = self.block()?;
-        let Pat::Ident(pattern) = &block.pattern else {
+    /// Returns the name of `param` if the body only has it in one place, so
+    /// that nothing else looks at it.
+    fn used_once(&self, param: &Param) -> Option<String> {
+        let [TokenTree::Ident(name)] = &*param.pattern else {
             return None;
         };
-        // It's put in once, so nothing else looks at it.
-        if count(self.body.clone(), &pattern.ident) != 1 {
-            return None;
-        }
-        let mut halves = generate::halves(&tail.fragment, &pattern.ident)?;
-        halves.before = tail.with_macro_used(halves.before);
-        Some((block, given, halves))
+        let name = name.to_string();
+        (count(self.body.stream(), &name) == 1).then_some(name)
     }
 
-    /// Returns the function that renders this around a block, which it's
-    /// given as `__gaud_block`.
-    fn around(&self, body: TokenStream) -> Option<TokenStream> {
-        let (_, given) = self.block()?;
-        let given = Parts::passed(given);
-        let at = self.at();
-        let params = quote_spanned! {at=>
-            #given
-            __gaud_block: impl ::core::ops::Fn(&mut ::gaud::Buffer)
-                + ::core::marker::Send
-                + ::core::marker::Sync,
-            __gaud_buf: &mut ::gaud::Buffer,
-        };
-        let function = self.function(&self.hidden("takes_a_block"), params, None, body);
-        // This is compiled again for every block, so nothing of it should be
-        // left as a function.
-        let inline = self.inline(quote!((always)));
-        let allow = allow();
-        Some(quote! {
-            #inline
-            #[doc(hidden)]
-            #allow
-            #function
-        })
+    /// Adds the function that renders this around a block, which it's given as
+    /// `__gaud_block`.
+    fn around(&self, code: &mut Code, given: &[Param], body: Code) {
+        self.function(
+            code,
+            Function {
+                name: self.hidden("takes_a_block"),
+                is_hidden: true,
+                // This is compiled again for every block, so nothing of it
+                // should be left as a function.
+                inline: "#[inline(always)] #[allow(clippy::inline_always)]",
+                params: Params::Passed(given),
+                last_params: "__gaud_block: impl ::gaud::__private::Template, \
+                              __gaud_buf: &mut ::gaud::Buffer",
+                output: Code::default(),
+                body,
+            },
+        );
     }
 
-    /// Does what [`around`](Parts::around) does by passing the block as an
+    /// Does what [`around`](Component::around) does by passing the block as an
     /// `Html`, for a template that can't be split.
-    fn around_record(&self) -> Option<TokenStream> {
-        let (_, given) = self.block()?;
-        let (component, context, on_self) =
-            (self.hidden("component"), &self.context, self.on_self());
-        let names = Parts::names(given);
-        self.around(quote_spanned! {self.at()=>
-            #on_self #component(
-                #context,
-                #names
-                ::gaud::__private::FromBlock::from_block(
-                    &::gaud::__private::Record::new(__gaud_block).html()
-                ),
-                __gaud_buf,
-            )
-        })
+    fn around_record(&self, code: &mut Code) {
+        let at = self.at();
+        let Some((_, given)) = self.block() else {
+            return;
+        };
+        let mut body = Code::default();
+        self.call(&mut body, self.hidden("component"), |code| {
+            self.names(code, given);
+            code.src(
+                at,
+                "::gaud::__private::FromBlock::from_block(\
+                    &::gaud::__private::Record::new(__gaud_block).html()\
+                 ), __gaud_buf",
+            );
+        });
+        self.around(code, given, body);
     }
 }
 
-/// Returns the attribute that turns off what lints would say about our side of
-/// a function.
-///
-/// They take it for something the user wrote, because of where its tokens
-/// are. The user's own code is in there as well, so it's only these.
-fn allow() -> TokenStream {
-    quote! {
-        #[allow(
-            non_snake_case, dead_code, unused_braces, unused_variables,
-            clippy::elidable_lifetime_names, clippy::inline_always,
-            clippy::needless_lifetimes, clippy::needless_pass_by_value,
-            clippy::too_many_arguments
-        )]
+/// One of the functions that a component is turned into.
+struct Function<'a> {
+    name: Ident,
+    /// Whether it's one that only our code calls.
+    is_hidden: bool,
+    /// How to inline it, if the component doesn't have an `#[inline]`.
+    inline: &'static str,
+    params: Params<'a>,
+    /// The parameters after those that the user wrote.
+    last_params: &'static str,
+    output: Code,
+    body: Code,
+}
+
+#[derive(Clone, Copy)]
+enum Params<'a> {
+    /// They're named or taken apart how the user wrote it, for a function that
+    /// has the user's code in it.
+    Written(&'a [Param]),
+    /// They have names of our own, for a function that only passes them along.
+    Passed(&'a [Param]),
+}
+
+impl<'a> Params<'a> {
+    fn of(self) -> &'a [Param] {
+        match self {
+            Params::Written(params) | Params::Passed(params) => params,
+        }
     }
+}
+
+/// Takes what comes before the next `,` and the `,` itself.
+fn until_comma(input: &mut Input) -> Tokens {
+    let len = len_until(input.rest(), |token| is_punct(token, ','));
+    let tokens = input.take(len);
+    input.next();
+    tokens
+}
+
+/// Parses the generic parameters and returns them with the lifetime of the
+/// scope in front.
+///
+/// What a component is given ends up in an `Html<'cx>`, so all of it has to
+/// live that long.
+fn generics(input: &mut Input, at: Span) -> Result<Tokens> {
+    let mut code = Code::default();
+    code.src(at, "<'cx");
+    if input.eat('<') {
+        let len = len_until(input.rest(), |token| is_punct(token, '>'));
+        let mut params = Input::from_tokens(input.take(len), at);
+        if !input.eat('>') {
+            return Err(input.error("expected `>` after the generic parameters"));
+        }
+        while !params.is_empty() {
+            let param = until_comma(&mut params);
+            let is_lifetime = param.first().is_some_and(|token| is_punct(token, '\''));
+            if is_lifetime && param.get(1).is_some_and(|name| is_ident(name, "cx")) {
+                let message = "`'cx` is what a component names the scope's lifetime";
+                return Err(Error::new(param[1].span(), message));
+            }
+            code.src(at, ",");
+            code.copy(&param);
+            if param.first().is_some_and(|token| is_ident(token, "const")) {
+                continue;
+            }
+            let name = if is_lifetime { 2 } else { 1 };
+            code.src(
+                at,
+                match &param[name.min(param.len())..] {
+                    [] => ": 'cx",
+                    [_] => "'cx",
+                    [.., last] if is_punct(last, '+') => "'cx",
+                    _ => "+ 'cx",
+                },
+            );
+        }
+    }
+    code.src(at, ">");
+    Ok(code.into_iter().collect())
+}
+
+/// Takes the `self` of a method.
+fn receiver(inputs: &mut Input) -> Result<Option<Receiver>> {
+    let len = len_until(inputs.rest(), |token| is_punct(token, ','));
+    let span = inputs.span();
+    let first = &inputs.rest()[..len];
+    if !first.iter().any(|token| is_ident(token, "self")) {
+        return Ok(None);
+    }
+    let receiver = match first {
+        [_] => Receiver::Value,
+        [and, _] if is_punct(and, '&') => Receiver::Reference,
+        [and, quote, _, _] if is_punct(and, '&') && is_punct(quote, '\'') => Receiver::Reference,
+        _ => {
+            return Err(Error::new(
+                span,
+                "a component can only take `self` or `&self`",
+            ));
+        }
+    };
+    until_comma(inputs);
+    Ok(Some(receiver))
+}
+
+/// Takes a parameter, and returns `None` if it has no type.
+fn parameter(inputs: &mut Input) -> Option<(Tokens, Tokens)> {
+    let mut param = until_comma(inputs);
+    // The `:` before the type is the first that isn't one of a `::`.
+    let is_colon = |i: usize| param.get(i).is_some_and(|token| is_punct(token, ':'));
+    let mut colon = 0;
+    while !is_colon(colon) || is_colon(colon + 1) {
+        colon += if is_colon(colon) { 2 } else { 1 };
+        if colon >= param.len() {
+            return None;
+        }
+    }
+    let ty = param.split_off(colon + 1);
+    param.pop();
+    (!param.is_empty() && !ty.is_empty()).then_some((param, ty))
 }
 
 /// A body that ends in a template and returns nowhere else.
 struct Tail {
-    statements: TokenStream,
+    statements: Tokens,
     /// The macro as it was named, like `html` or `gaud::html`.
-    macro_path: syn::Path,
+    macro_path: Tokens,
     fragment: Fragment,
 }
 
 impl Tail {
-    fn of(body: &TokenStream) -> Result<Option<Tail>> {
-        let tokens: Vec<TokenTree> = body.clone().into_iter().collect();
-        let Some(start) = last_html(&tokens) else {
+    fn of(body: &Group) -> Result<Option<Tail>> {
+        let mut statements: Tokens = body.stream().into_iter().collect();
+        let Some(start) = last_html(&statements) else {
             return Ok(None);
         };
+        let mut macro_path = statements.split_off(start);
         // This also finds a `return` in a closure, which wouldn't matter.
-        if count(body.clone(), &Ident::new("return", Span::call_site())) > 0 {
+        if !statements.is_empty() && count(statements.iter().cloned().collect(), "return") > 0 {
             return Ok(None);
         }
-        let stream = |tokens: &[TokenTree]| tokens.iter().cloned().collect::<TokenStream>();
-        let template: Macro = syn::parse2(stream(&tokens[start..]))?;
+        let Some(TokenTree::Group(template)) = macro_path.pop() else {
+            return Ok(None);
+        };
+        macro_path.pop();
+        let fragment = Fragment::parse(Input::of(&template))?;
         Ok(Some(Tail {
-            statements: stream(&tokens[..start]),
-            fragment: template.parse_body()?,
-            macro_path: template.path,
+            statements,
+            macro_path,
+            fragment,
         }))
-    }
-
-    /// Returns the code that renders the template into `__gaud_buf`.
-    fn render(&self) -> Result<TokenStream> {
-        Ok(self.with_macro_used(generate::render(&self.fragment)?))
-    }
-
-    /// Returns an expression for the template as a closure.
-    fn closure(&self) -> Result<TokenStream> {
-        Ok(self.with_macro_used(generate::template(&self.fragment)?))
-    }
-
-    /// Names the macro next to `code`, so that it counts as used where it
-    /// was imported.
-    fn with_macro_used(&self, code: TokenStream) -> TokenStream {
-        let path = &self.macro_path;
-        quote!({
-            #[allow(unused_imports)]
-            use #path as _;
-            #code
-        })
     }
 }
 
 /// Returns where the `html!` that `tokens` end in starts, if it's an
 /// expression of its own.
 fn last_html(tokens: &[TokenTree]) -> Option<usize> {
-    let is = |token: &TokenTree, c| matches!(token, TokenTree::Punct(p) if p.as_char() == c);
-    let [before @ .., bang, TokenTree::Group(_)] = tokens else {
+    let [path @ .., name, bang, TokenTree::Group(_)] = tokens else {
         return None;
     };
-    let [path @ .., TokenTree::Ident(name)] = before else {
-        return None;
-    };
-    if !is(bang, '!') || name != "html" {
+    if !is_punct(bang, '!') || !is_ident(name, "html") {
         return None;
     }
     let mut path = path;
     while let [rest @ .., a, b] = path
-        && is(a, ':')
-        && is(b, ':')
+        && is_punct(a, ':')
+        && is_punct(b, ':')
     {
         path = match rest {
             [rest @ .., TokenTree::Ident(_)] => rest,
@@ -617,124 +749,185 @@ fn last_html(tokens: &[TokenTree]) -> Option<usize> {
     }
     let ends_statement = match path.last() {
         None => true,
-        Some(TokenTree::Group(group)) => group.delimiter() == proc_macro2::Delimiter::Brace,
-        Some(token) => is(token, ';'),
+        Some(token) => is_group(token, Delimiter::Brace) || is_punct(token, ';'),
     };
     ends_statement.then_some(path.len())
 }
 
-/// Counts how often `ident` is written in `tokens`.
-fn count(tokens: TokenStream, ident: &Ident) -> usize {
+/// Counts how often the identifier `name` is written in `tokens`.
+fn count(tokens: TokenStream, name: &str) -> usize {
+    // Going through the tokens takes a lot longer than this, and it's only
+    // needed if the text has the name more than once, as in a string.
+    let found = tokens.to_string().matches(name).count();
+    if found <= 1 {
+        return found;
+    }
+    count_exactly(tokens, name)
+}
+
+fn count_exactly(tokens: TokenStream, name: &str) -> usize {
     tokens
         .into_iter()
         .map(|token| match token {
-            TokenTree::Group(group) => count(group.stream(), ident),
-            TokenTree::Ident(found) => usize::from(found == *ident),
-            _ => 0,
+            TokenTree::Group(group) => count_exactly(group.stream(), name),
+            token => usize::from(is_ident(&token, name)),
         })
         .sum()
 }
 
-fn by_value(receiver: &syn::Receiver) -> bool {
-    matches!(receiver.kind, ReceiverKind::Value)
+/// Returns the name of the type that `ty` is, and the first type it's given.
+fn named(ty: &[TokenTree]) -> Option<(String, &[TokenTree])> {
+    let mut rest = ty;
+    loop {
+        if let [a, b, after @ ..] = rest
+            && is_punct(a, ':')
+            && is_punct(b, ':')
+        {
+            rest = after;
+        }
+        let [TokenTree::Ident(name), after @ ..] = rest else {
+            return None;
+        };
+        rest = after;
+        match rest {
+            [] => return Some((name.to_string(), &[])),
+            [open, args @ .., close] if is_punct(open, '<') && is_punct(close, '>') => {
+                let mut args = args;
+                // A lifetime comes before the types.
+                while args.first().is_some_and(|token| is_punct(token, '\'')) {
+                    let len = len_until(args, |token| is_punct(token, ','));
+                    args = args.get(len + 1..).unwrap_or(&[]);
+                }
+                let len = len_until(args, |token| is_punct(token, ','));
+                return Some((name.to_string(), &args[..len]));
+            }
+            [colon, ..] if is_punct(colon, ':') => {}
+            _ => return None,
+        }
+    }
 }
 
-/// Whether `ty` is named `name`, and what its first type argument is.
-fn named<'a>(ty: &'a Type, name: &str) -> Option<Option<&'a Type>> {
-    let Type::Path(path) = ty else {
+fn is_option_of(ty: &[TokenTree], is: fn(&[TokenTree]) -> bool) -> bool {
+    named(ty).is_some_and(|(name, inner)| name == "Option" && is(inner))
+}
+
+fn is_owned_html(ty: &[TokenTree]) -> bool {
+    named(ty).is_some_and(|(name, _)| name == "Html")
+}
+
+/// Whether `ty` is an `Html` or an `Option` of one, and not a reference.
+fn owns_html(ty: &[TokenTree]) -> bool {
+    is_owned_html(ty) || is_option_of(ty, is_owned_html)
+}
+
+/// Returns what `ty` refers to if it's a shared reference.
+fn referenced(ty: &[TokenTree]) -> Option<&[TokenTree]> {
+    let [and, ty @ ..] = ty else {
         return None;
     };
-    let last = path.path.segments.last()?;
-    if last.ident != name {
+    if !is_punct(and, '&') {
         return None;
     }
-    let PathArguments::AngleBracketed(arguments) = &last.arguments else {
-        return Some(None);
+    let ty = match ty {
+        [quote, _, ty @ ..] if is_punct(quote, '\'') => ty,
+        ty => ty,
     };
-    Some(arguments.args.iter().find_map(|argument| match argument {
-        GenericArgument::Type(ty) => Some(ty),
-        _ => None,
-    }))
-}
-
-fn is_option_of(ty: &Type, is: fn(&Type) -> bool) -> bool {
-    matches!(named(ty, "Option"), Some(Some(inner)) if is(inner))
-}
-
-fn is_owned_html(ty: &Type) -> bool {
-    named(ty, "Html").is_some()
+    let is_mut = ty.first().is_some_and(|token| is_ident(token, "mut"));
+    (!is_mut).then_some(ty)
 }
 
 /// Whether `ty` is an `Html` or a reference to one, or an `Option` of either,
 /// which are the types that a block can be passed as.
-fn is_html(ty: &Type) -> bool {
-    fn is_one(ty: &Type) -> bool {
-        match ty {
-            Type::Reference(reference) => is_owned_html(&reference.elem),
-            _ => is_owned_html(ty),
-        }
+fn is_html(ty: &[TokenTree]) -> bool {
+    fn is_one(ty: &[TokenTree]) -> bool {
+        is_owned_html(referenced(ty).unwrap_or(ty))
     }
     is_one(ty) || is_option_of(ty, is_one)
 }
 
 /// Whether `ty` can be seen to be `Copy` from how it's written. A type that
 /// we don't know is taken to be owned, which is always correct.
-fn is_copy(ty: &Type) -> bool {
-    const PRIMITIVES: [&str; 16] = [
+fn is_copy(ty: &[TokenTree]) -> bool {
+    // The last two are references.
+    const COPY: [&str; 18] = [
         "bool", "char", "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64",
-        "i128", "isize", "f32", "f64",
+        "i128", "isize", "f32", "f64", "LazyText", "Node",
     ];
     match ty {
-        Type::Reference(reference) => reference.mutability.is_none(),
-        Type::Tuple(tuple) => tuple.elems.iter().all(is_copy),
-        Type::FnPtr(_) => true,
-        // These two are references.
-        Type::Path(_) if named(ty, "LazyText").is_some() || named(ty, "Node").is_some() => true,
-        Type::Path(path) => {
-            let is_primitive = |ident: &Ident| PRIMITIVES.iter().any(|name| ident == name);
-            path.path.get_ident().is_some_and(is_primitive) || is_option_of(ty, is_copy)
+        [TokenTree::Group(group)] if group.delimiter() == Delimiter::Parenthesis => {
+            let mut types = Input::of(group);
+            while !types.is_empty() {
+                if !is_copy(&until_comma(&mut types)) {
+                    return false;
+                }
+            }
+            true
         }
-        _ => false,
+        [first, ..] if is_ident(first, "fn") => true,
+        _ if referenced(ty).is_some() => true,
+        _ => named(ty).is_some_and(|(name, inner)| {
+            COPY.contains(&&*name) || name == "Option" && is_copy(inner)
+        }),
     }
 }
 
-/// Gives every lifetime that was left out the lifetime of the scope, and
-/// does the same for an `Html`, `LazyText` or `Node` that was written
+/// Gives every lifetime that was left out of a type the lifetime of the scope,
+/// and does the same for an `Html`, `LazyText` or `Node` that was written
 /// without one.
-struct Elided<'a>(&'a Lifetime);
-
-impl VisitMut for Elided<'_> {
-    fn visit_type_reference_mut(&mut self, reference: &mut syn::TypeReference) {
-        reference.lifetime.get_or_insert_with(|| self.0.clone());
-        visit_mut::visit_type_reference_mut(self, reference);
-    }
-
-    fn visit_lifetime_mut(&mut self, lifetime: &mut Lifetime) {
-        if lifetime.ident == "_" {
-            *lifetime = self.0.clone();
+fn elided(ty: Tokens, at: Span) -> Tokens {
+    let mut input = Input::from_tokens(ty, at);
+    let mut code = Code::default();
+    let mut after_name = false;
+    while let Some(token) = input.next() {
+        let next = input.rest().first();
+        let next_is = |c| next.is_some_and(|token| is_punct(token, c));
+        let mut is_name = false;
+        match token {
+            TokenTree::Punct(punct) if punct.as_char() == '&' => {
+                let mut and = Punct::new('&', Spacing::Alone);
+                and.set_span(punct.span());
+                code.push(and);
+                if !next_is('\'') {
+                    code.src(at, "'cx");
+                }
+            }
+            TokenTree::Punct(punct)
+                if punct.as_char() == '\'' && next.is_some_and(|name| is_ident(name, "_")) =>
+            {
+                input.next();
+                code.src(at, "'cx");
+            }
+            TokenTree::Ident(name) => {
+                is_name = true;
+                let text = name.to_string();
+                code.push(name);
+                if matches!(&*text, "Html" | "LazyText" | "Node") && !next_is('<') && !next_is(':')
+                {
+                    code.src(at, "<'cx>");
+                }
+            }
+            // The lifetimes left out in the arguments of a function type are
+            // its own, and so are those of what it returns.
+            TokenTree::Group(group)
+                if after_name && group.delimiter() == Delimiter::Parenthesis =>
+            {
+                code.push(group);
+                if next_is('-') {
+                    let is_end = |token: &TokenTree| {
+                        [',', '+', '>', '='].iter().any(|&c| is_punct(token, c))
+                    };
+                    code.extend(input.take(2));
+                    let len = len_until(input.rest(), is_end);
+                    code.extend(input.take(len));
+                }
+            }
+            TokenTree::Group(group) if group.delimiter() != Delimiter::Brace => {
+                let inner = elided(group.stream().into_iter().collect(), at);
+                code.group(group.delimiter(), group.span(), |code| code.extend(inner));
+            }
+            token => code.push(token),
         }
+        after_name = is_name;
     }
-
-    fn visit_type_path_mut(&mut self, path: &mut syn::TypePath) {
-        if path.qself.is_none()
-            && let Some(last) = path.path.segments.last_mut()
-            && ["Html", "LazyText", "Node"]
-                .iter()
-                .any(|name| last.ident == name)
-            && last.arguments.is_none()
-        {
-            let lifetime = self.0;
-            last.arguments = PathArguments::AngleBracketed(parse_quote!(<#lifetime>));
-        }
-        visit_mut::visit_type_path_mut(self, path);
-    }
-
-    // The lifetimes left out in the arguments of a function type are its
-    // own, so they're left alone.
-    fn visit_type_fn_ptr_mut(&mut self, _: &mut syn::TypeFnPtr) {}
-    fn visit_parenthesized_generic_arguments_mut(
-        &mut self,
-        _: &mut syn::ParenthesizedGenericArguments,
-    ) {
-    }
+    code.into_iter().collect()
 }

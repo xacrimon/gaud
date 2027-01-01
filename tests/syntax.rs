@@ -110,6 +110,23 @@ fn control_flow() {
 }
 
 #[test]
+#[allow(clippy::diverging_sub_expression)]
+fn the_block_after_a_condition_is_the_last_one() {
+    let cx = &Scope::new();
+    let (n, even) = (3, false);
+    let out = html!(cx,
+        @if match n { 3 => !even, _ => even } { "a" }
+        @if n == { 3 } { "b" }
+        @if [1, 2].iter().any(|x| { *x == 1 }) { "c" }
+        @for x in if even { 0..1 } else if n > 9 { 0..2 } else { 0..3 } { (x) }
+        @for x in 0.. { @if x > 1 { @let _ = { break }; } (x) }
+        @for x in (0..2).collect::<Vec<_>>() { (x) }
+        @match if even { 1 } else { 2 } { 1 => "one", _ => "two" }
+    );
+    assert_eq!(out.render(), "abc0120101two");
+}
+
+#[test]
 fn let_is_scoped_to_its_block() {
     let cx = &Scope::new();
     let x = 1;
@@ -126,6 +143,38 @@ fn string_literal_forms() {
         out.render(),
         "tab\there é A&quot;q&quot;ab".replace("A&quot;", "Araw &quot;")
     );
+}
+
+#[test]
+fn numbers_as_attribute_values() {
+    let cx = &Scope::new();
+    let out = html!(cx, td a=1_000 b=-1 c=0xff d=0b101 e=007 f=1u8 .w-2.5.-mt-4 { (1) });
+    assert_eq!(
+        out.render(),
+        "<td class=\"w-2.5 -mt-4\" a=\"1000\" b=\"-1\" c=\"255\" d=\"5\" e=\"7\" f=\"1\">1</td>",
+    );
+}
+
+#[test]
+fn templates_can_come_through_a_macro() {
+    macro_rules! section {
+        ($cx:expr, $($template:tt)*) => { html!($cx, section { $($template)* }) };
+    }
+    macro_rules! field {
+        ($cx:expr, $name:ident, $label:literal, $value:expr, $on:expr) => {
+            html!($cx, $name.$label title=$label hidden[$on && false] { $label ($value) })
+        };
+    }
+
+    let cx = &Scope::new();
+    let name = "Bon Bon";
+    let out = section!(cx, p title=(name) class=[Some(name)] { (name) } @if name == "a" { "a" });
+    assert_eq!(
+        out.render(),
+        "<section><p title=\"Bon Bon\" class=\"Bon Bon\">Bon Bon</p></section>",
+    );
+    let out = field!(cx, b, "x", 1 + 2, true || false);
+    assert_eq!(out.render(), "<b class=\"x\" title=\"x\">x3</b>");
 }
 
 #[test]

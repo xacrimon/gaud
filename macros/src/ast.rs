@@ -1,14 +1,6 @@
 use crate::elements::{self, Kind};
-use proc_macro2::{Span, TokenStream};
-use quote::quote;
-use syn::ext::IdentExt;
-use syn::parse::{Parse, ParseStream};
-use syn::punctuated::Punctuated;
-use syn::spanned::Spanned;
-use syn::{
-    Error, Expr, ExprPath, Ident, LitFloat, LitInt, LitStr, Local, Pat, Path, Result, Stmt, Token,
-};
-use syn::{braced, bracketed, parenthesized, token};
+use crate::tokens::{self, Error, Input, Result, Tokens};
+use proc_macro::{Delimiter, Group, Ident, Punct, Spacing, Span, TokenTree};
 
 /// Where a node is, which decides what's allowed there and how splices are
 /// rendered.
@@ -18,28 +10,26 @@ pub enum Context {
     Attribute,
 }
 
-pub struct Template(pub Vec<Node>);
-
 /// The input of `html!`, a template with the scope that keeps its captures
 /// in front. A template without dynamic parts doesn't need one.
 pub struct Fragment {
-    pub scope: Option<Expr>,
-    pub template: Template,
+    pub scope: Option<Tokens>,
+    pub nodes: Vec<Node>,
 }
 
 /// The input of `html_to!`, a buffer followed by a template.
 pub struct Write {
-    pub buffer: Expr,
-    pub template: Template,
+    pub buffer: Tokens,
+    pub nodes: Vec<Node>,
 }
 
 pub enum Node {
     /// `"text"`
     Text(String),
     /// `(expr)`
-    Splice(Expr),
+    Splice(Group),
     /// `<CONSTANT>`
-    Const(ExprPath),
+    Const(Tokens),
     /// `{ .. }`
     Block(Block),
     Element(Element),
@@ -49,7 +39,7 @@ pub enum Node {
     While(While),
     Match(Match),
     /// `@let pat = expr;`
-    Let(Local),
+    Let(Tokens),
 }
 
 pub struct Block(pub Vec<Node>);
@@ -67,14 +57,15 @@ pub struct Element {
 /// `.name`, `.(expr)` or `.<CONSTANT>`, with a `[toggle]` after it or not
 pub struct Class {
     pub value: Value,
-    pub toggle: Option<Expr>,
+    pub toggle: Option<Group>,
 }
 
 pub enum Value {
     Static(String),
-    Dynamic(Expr),
+    /// `(expr)`
+    Dynamic(Group),
     /// `<CONSTANT>`
-    Const(ExprPath),
+    Const(Tokens),
 }
 
 pub struct Attribute {
@@ -86,31 +77,31 @@ pub enum AttributeKind {
     /// `name`
     Empty,
     /// `name[condition]`
-    Toggle(Expr),
+    Toggle(Group),
     /// `name="value"`, `name=(expr)` or `name=<CONSTANT>`
     Value(Value),
     /// `name={ "a" (b) }`
     Concat(Block),
     /// `name=[option]`
-    Optional(Expr),
+    Optional(Group),
 }
 
 /// `@component(args) { children }`, which renders a `#[component]` in place.
 /// The children are optional, and are passed as one more argument.
 pub struct Call {
-    /// What the component is called on if it's a method, as in
-    /// `@self.row(..)`.
-    pub receiver: Option<TokenStream>,
-    /// The path of a function, or the name of a method.
-    pub component: Path,
-    pub args: Punctuated<Expr, Token![,]>,
+    /// What's in front of the name, which is the module that the component is
+    /// in or what it's called on, as in `@self.row(..)`.
+    pub path: Tokens,
+    pub name: Ident,
+    /// The arguments with a `,` after each.
+    pub args: Tokens,
     pub children: Option<Block>,
     pub span: Span,
 }
 
 /// `@if cond { .. } @else if cond { .. } @else { .. }`
 pub struct If {
-    pub cond: Expr,
+    pub cond: Tokens,
     pub then: Block,
     pub otherwise: Option<Else>,
 }
@@ -122,26 +113,26 @@ pub enum Else {
 
 /// `@for pat in iter { .. }`
 pub struct For {
-    pub pat: Pat,
-    pub iter: Expr,
+    pub pat: Tokens,
+    pub iter: Tokens,
     pub body: Block,
 }
 
 /// `@while cond { .. }`
 pub struct While {
-    pub cond: Expr,
+    pub cond: Tokens,
     pub body: Block,
 }
 
 /// `@match scrutinee { pat => .., pat if guard => { .. } }`
 pub struct Match {
-    pub scrutinee: Expr,
+    pub scrutinee: Tokens,
     pub arms: Vec<Arm>,
 }
 
 pub struct Arm {
-    pub pat: Pat,
-    pub guard: Option<Expr>,
+    /// The pattern with the guard after it, if there's one.
+    pub pat: Tokens,
     pub body: Block,
 }
 
@@ -152,48 +143,55 @@ pub struct TextTemplate {
     pub nodes: Vec<Node>,
 }
 
-impl Parse for TextTemplate {
-    fn parse(input: ParseStream) -> Result<Self> {
-        let owned = input.parse::<Option<Token![move]>>()?.is_some();
-        let nodes = nodes(input, Context::Attribute)?;
+impl TextTemplate {
+    pub fn parse(mut input: Input) -> Result<Self> {
+        let owned = input.eat_ident("move");
+        let nodes = nodes(&mut input, Context::Attribute)?;
         Ok(TextTemplate { owned, nodes })
     }
 }
 
-impl Parse for Template {
-    fn parse(input: ParseStream) -> Result<Self> {
-        nodes(input, Context::Node).map(Template)
+impl Fragment {
+    pub fn parse(mut input: Input) -> Result<Self> {
+        // A template never has a `,` at this level, so what's in front of one
+        // can only be the scope.
+        let scope = before_comma(&mut input);
+        let nodes = nodes(&mut input, Context::Node)?;
+        Ok(Fragment { scope, nodes })
     }
 }
 
-impl Parse for Fragment {
-    fn parse(input: ParseStream) -> Result<Self> {
-        // A template never has a `,` at this level, so an expression with
-        // one after it can only be the scope.
-        let ahead = input.fork();
-        let scope = match ahead.parse::<Expr>() {
-            Ok(scope) if ahead.peek(Token![,]) => {
-                input.parse::<Expr>()?;
-                input.parse::<Token![,]>()?;
-                Some(scope)
-            }
-            _ => None,
+impl Write {
+    pub fn parse(mut input: Input) -> Result<Self> {
+        let Some(buffer) = before_comma(&mut input) else {
+            return Err(input.error("expected a buffer and a `,` in front of the template"));
         };
-        let template = input.parse()?;
-        Ok(Fragment { scope, template })
+        let nodes = nodes(&mut input, Context::Node)?;
+        Ok(Write { buffer, nodes })
     }
 }
 
-impl Parse for Write {
-    fn parse(input: ParseStream) -> Result<Self> {
-        let buffer = input.parse()?;
-        input.parse::<Token![,]>()?;
-        let template = input.parse()?;
-        Ok(Write { buffer, template })
+/// Takes the expression that `input` starts with if there's a `,` after it.
+fn before_comma(input: &mut Input) -> Option<Tokens> {
+    let is_comma = |token: &TokenTree| tokens::is_punct(token, ',');
+    let mut len = input.rest().iter().position(is_comma)?;
+    if len == 0 {
+        return None;
     }
+    // The `,` may be one in the `::<A, B>` of a call.
+    if input.rest()[..len]
+        .iter()
+        .any(|token| tokens::is_punct(token, '<'))
+    {
+        len = tokens::len_until(input.rest(), is_comma);
+        input.rest().get(len)?;
+    }
+    let tokens = input.take(len);
+    input.next();
+    Some(tokens)
 }
 
-fn nodes(input: ParseStream, context: Context) -> Result<Vec<Node>> {
+fn nodes(input: &mut Input, context: Context) -> Result<Vec<Node>> {
     let mut nodes = Vec::new();
     while !input.is_empty() {
         nodes.push(node(input, context)?);
@@ -201,119 +199,222 @@ fn nodes(input: ParseStream, context: Context) -> Result<Vec<Node>> {
     Ok(nodes)
 }
 
-fn node(input: ParseStream, context: Context) -> Result<Node> {
+fn node(input: &mut Input, context: Context) -> Result<Node> {
     let in_node = context == Context::Node;
 
-    if input.peek(LitStr) {
-        Ok(Node::Text(input.parse::<LitStr>()?.value()))
-    } else if input.peek(token::Paren) {
-        parenthesized_expr(input).map(Node::Splice)
-    } else if input.peek(Token![<]) {
-        constant(input).map(Node::Const)
-    } else if input.peek(token::Brace) {
-        block(input, context).map(Node::Block)
-    } else if input.peek(Token![@]) {
-        input.parse::<Token![@]>()?;
-        control(input, context)
-    } else if in_node && (peek_name(input) || input.peek(Token![.]) || input.peek(Token![#])) {
-        input.parse().map(Node::Element)
-    } else if in_node {
-        Err(input.error("expected an element, a string literal, `(..)`, `<..>`, `{..}` or `@`"))
+    match input.peek() {
+        Some(TokenTree::Group(group)) => match group.delimiter() {
+            Delimiter::Parenthesis => return expr(input).map(Node::Splice),
+            Delimiter::Brace => return block(input, context).map(Node::Block),
+            _ => {}
+        },
+        Some(TokenTree::Literal(literal)) => {
+            if let Some(text) = tokens::string(literal) {
+                input.next();
+                return Ok(Node::Text(text));
+            }
+            if in_node && tokens::is_number(literal) {
+                return Element::parse(input).map(Node::Element);
+            }
+        }
+        Some(TokenTree::Ident(_)) if in_node => return Element::parse(input).map(Node::Element),
+        Some(TokenTree::Punct(punct)) => match punct.as_char() {
+            '<' => return constant(input).map(Node::Const),
+            '@' => {
+                input.next();
+                return control(input, context);
+            }
+            '.' | '#' if in_node => return Element::parse(input).map(Node::Element),
+            _ => {}
+        },
+        _ => {}
+    }
+
+    Err(input.error(if in_node {
+        "expected an element, a string literal, `(..)`, `<..>`, `{..}` or `@`"
     } else {
-        Err(input.error(
-            "expected a string literal, `(..)`, `<..>`, `{..}` or `@` in an attribute value",
-        ))
+        "expected a string literal, `(..)`, `<..>`, `{..}` or `@` in an attribute value"
+    }))
+}
+
+fn block(input: &mut Input, context: Context) -> Result<Block> {
+    match input.eat_group(Delimiter::Brace) {
+        Some(group) => nodes(&mut Input::of(&group), context).map(Block),
+        None => Err(input.error("expected curly braces")),
     }
 }
 
-fn block(input: ParseStream, context: Context) -> Result<Block> {
-    let content;
-    braced!(content in input);
-    nodes(&content, context).map(Block)
+/// Takes the group that comes next, which has to have an expression in it.
+fn expr(input: &mut Input) -> Result<Group> {
+    match input.next() {
+        Some(TokenTree::Group(group)) if !group.stream().is_empty() => Ok(group),
+        Some(TokenTree::Group(group)) => Err(Input::of(&group).error("expected an expression")),
+        _ => Err(input.error("expected an expression")),
+    }
 }
 
-fn parenthesized_expr(input: ParseStream) -> Result<Expr> {
-    let content;
-    parenthesized!(content in input);
-    content.parse()
+fn bracketed_expr(input: &mut Input) -> Result<Option<Group>> {
+    match input.peek() {
+        Some(token) if tokens::is_group(token, Delimiter::Bracket) => expr(input).map(Some),
+        _ => Ok(None),
+    }
 }
 
 /// Parses a `<CONSTANT>`. Only a path can be in it, as the `>` after any
 /// other expression would be read as a comparison.
-fn constant(input: ParseStream) -> Result<ExprPath> {
-    input.parse::<Token![<]>()?;
-    let path = input.parse()?;
-    if !input.peek(Token![>]) {
+fn constant(input: &mut Input) -> Result<Tokens> {
+    input.next();
+    let is_part = |token: &TokenTree| {
+        matches!(token, TokenTree::Ident(_))
+            || tokens::is_punct(token, ':')
+            || tokens::is_punct(token, '<')
+    };
+    let len = tokens::len_until(input.rest(), |token| !is_part(token));
+    let path = input.take(len);
+    if path.is_empty() {
+        return Err(input.error("expected the path of a constant"));
+    }
+    if !input.eat('>') {
         return Err(input.error("expected `>` after the path of a constant"));
     }
-    input.parse::<Token![>]>()?;
     Ok(path)
 }
 
-fn bracketed_expr(input: ParseStream) -> Result<Option<Expr>> {
-    if !input.peek(token::Bracket) {
-        return Ok(None);
+/// Takes the expression that a block comes after, which is everything up to a
+/// `{` that isn't a part of it.
+fn expr_before_block(input: &mut Input) -> Result<Tokens> {
+    let mut expr = Tokens::new();
+    // How many blocks are still to come that belong to a keyword.
+    let mut blocks = 0;
+    let mut after_operator = true;
+    while let Some(token) = input.rest().first() {
+        let mut is_operator = false;
+        match token {
+            // This would be what the block was meant to have in it.
+            TokenTree::Literal(literal)
+                if tokens::string(literal).is_some()
+                    && matches!(
+                        expr.last(),
+                        Some(TokenTree::Group(_) | TokenTree::Literal(_))
+                    ) =>
+            {
+                break;
+            }
+            TokenTree::Group(group) if group.delimiter() == Delimiter::Brace => {
+                if blocks > 0 {
+                    blocks -= 1;
+                } else if expr.is_empty() || !after_operator {
+                    break;
+                }
+            }
+            TokenTree::Ident(ident) => match &*ident.to_string() {
+                "if" | "match" | "while" | "for" | "loop" | "unsafe" | "async" | "const" => {
+                    // The `else` in front of an `if` was counted already.
+                    let after_else = expr.last().is_some_and(|t| tokens::is_ident(t, "else"));
+                    blocks += usize::from(!after_else);
+                }
+                "else" => blocks += 1,
+                _ => {}
+            },
+            // An expression can end in a `..`, a `?` or the `>` of a type.
+            TokenTree::Punct(punct) => is_operator = !matches!(punct.as_char(), '.' | '?' | '>'),
+            _ => {}
+        }
+        after_operator = is_operator;
+        expr.extend(input.next());
     }
-    let content;
-    bracketed!(content in input);
-    content.parse().map(Some)
+    if expr.is_empty() {
+        return Err(input.error("expected an expression"));
+    }
+    Ok(expr)
+}
+
+/// Takes the tokens up to one that `stop` holds for, which is an error if
+/// there are none.
+fn until(input: &mut Input, stop: impl Fn(&[TokenTree]) -> bool, expected: &str) -> Result<Tokens> {
+    let mut tokens = Tokens::new();
+    while !input.rest().is_empty() && !stop(input.rest()) {
+        tokens.extend(input.next());
+    }
+    if tokens.is_empty() {
+        return Err(input.error(expected));
+    }
+    Ok(tokens)
 }
 
 /// Parses what comes after an `@`.
-fn control(input: ParseStream, context: Context) -> Result<Node> {
-    if input.peek(Token![if]) {
-        if_(input, context).map(Node::If)
-    } else if input.peek(Token![for]) {
-        input.parse::<Token![for]>()?;
-        let pat = Pat::parse_multi_with_leading_vert(input)?;
-        input.parse::<Token![in]>()?;
-        let iter = Expr::parse_without_eager_brace(input)?;
-        let body = block(input, context)?;
-        Ok(Node::For(For { pat, iter, body }))
-    } else if input.peek(Token![while]) {
-        input.parse::<Token![while]>()?;
-        let cond = Expr::parse_without_eager_brace(input)?;
-        let body = block(input, context)?;
-        Ok(Node::While(While { cond, body }))
-    } else if input.peek(Token![match]) {
-        input.parse::<Token![match]>()?;
-        let scrutinee = Expr::parse_without_eager_brace(input)?;
-        let content;
-        braced!(content in input);
-        let mut arms = Vec::new();
-        while !content.is_empty() {
-            arms.push(arm(&content, context)?);
+fn control(input: &mut Input, context: Context) -> Result<Node> {
+    let Some(TokenTree::Ident(name)) = input.peek() else {
+        return Err(
+            input.error("expected `if`, `for`, `while`, `match`, `let` or a call after `@`")
+        );
+    };
+    match &*name.to_string() {
+        "if" => if_(input, context).map(Node::If),
+        "for" => {
+            input.next();
+            let is_in = |rest: &[TokenTree]| tokens::is_ident(&rest[0], "in");
+            let pat = until(input, is_in, "expected a pattern")?;
+            if !input.eat_ident("in") {
+                return Err(input.error("expected `in`"));
+            }
+            let iter = expr_before_block(input)?;
+            let body = block(input, context)?;
+            Ok(Node::For(For { pat, iter, body }))
         }
-        Ok(Node::Match(Match { scrutinee, arms }))
-    } else if input.peek(Token![let]) {
-        match input.parse()? {
-            Stmt::Local(local) => Ok(Node::Let(local)),
-            other => Err(Error::new_spanned(other, "expected a `let` binding")),
+        "while" => {
+            input.next();
+            let cond = expr_before_block(input)?;
+            let body = block(input, context)?;
+            Ok(Node::While(While { cond, body }))
         }
-    } else if input.peek(Token![else]) {
-        Err(input.error("`@else` has to come right after an `@if` block"))
-    } else if !peek_name(input) {
-        Err(input.error("expected `if`, `for`, `while`, `match`, `let` or a call after `@`"))
-    } else if context == Context::Attribute {
-        Err(input.error("an attribute value can't contain a component"))
-    } else {
-        input.parse().map(Node::Call)
+        "match" => {
+            input.next();
+            let scrutinee = expr_before_block(input)?;
+            let Some(content) = input.eat_group(Delimiter::Brace) else {
+                return Err(input.error("expected curly braces"));
+            };
+            let mut content = Input::of(&content);
+            let mut arms = Vec::new();
+            while !content.is_empty() {
+                arms.push(arm(&mut content, context)?);
+            }
+            Ok(Node::Match(Match { scrutinee, arms }))
+        }
+        "let" => {
+            let is_end = |rest: &[TokenTree]| tokens::is_punct(&rest[0], ';');
+            let mut binding = until(input, is_end, "expected a `let` binding")?;
+            match input.next() {
+                Some(end) => binding.push(end),
+                None => return Err(input.error("expected `;`")),
+            }
+            Ok(Node::Let(binding))
+        }
+        "else" => Err(input.error("`@else` has to come right after an `@if` block")),
+        _ if context == Context::Attribute => {
+            Err(input.error("an attribute value can't contain a component"))
+        }
+        _ => Call::parse(input).map(Node::Call),
     }
 }
 
-fn if_(input: ParseStream, context: Context) -> Result<If> {
-    input.parse::<Token![if]>()?;
-    let cond = Expr::parse_without_eager_brace(input)?;
+fn if_(input: &mut Input, context: Context) -> Result<If> {
+    input.next();
+    let cond = expr_before_block(input)?;
     let then = block(input, context)?;
 
-    let otherwise = if input.peek(Token![@]) && input.peek2(Token![else]) {
-        input.parse::<Token![@]>()?;
-        input.parse::<Token![else]>()?;
-        if input.peek(Token![if]) {
-            Some(Else::If(Box::new(if_(input, context)?)))
+    let is_else = input.is('@')
+        && input
+            .peek_at(1)
+            .is_some_and(|token| tokens::is_ident(token, "else"));
+    let otherwise = if is_else {
+        input.next();
+        input.next();
+        Some(if input.is_ident("if") {
+            Else::If(Box::new(if_(input, context)?))
         } else {
-            Some(Else::Block(block(input, context)?))
-        }
+            Else::Block(block(input, context)?)
+        })
     } else {
         None
     };
@@ -325,66 +426,74 @@ fn if_(input: ParseStream, context: Context) -> Result<If> {
     })
 }
 
-fn arm(input: ParseStream, context: Context) -> Result<Arm> {
-    let pat = Pat::parse_multi_with_leading_vert(input)?;
-    let guard = if input.peek(Token![if]) {
-        input.parse::<Token![if]>()?;
-        Some(input.parse()?)
-    } else {
-        None
+fn arm(input: &mut Input, context: Context) -> Result<Arm> {
+    let is_arrow = |rest: &[TokenTree]| match rest {
+        [a, b, ..] => tokens::is_punct(a, '=') && tokens::is_punct(b, '>'),
+        _ => false,
     };
-    input.parse::<Token![=>]>()?;
+    let pat = until(input, is_arrow, "expected a pattern")?;
+    if !(input.eat('=') && input.eat('>')) {
+        return Err(input.error("expected `=>`"));
+    }
 
-    let body = if input.peek(token::Brace) {
-        block(input, context)?
-    } else {
-        Block(vec![node(input, context)?])
+    let body = match input.peek() {
+        Some(token) if tokens::is_group(token, Delimiter::Brace) => block(input, context)?,
+        _ => Block(vec![node(input, context)?]),
     };
-    input.parse::<Option<Token![,]>>()?;
+    input.eat(',');
 
-    Ok(Arm { pat, guard, body })
+    Ok(Arm { pat, body })
 }
 
-impl Parse for Call {
-    fn parse(input: ParseStream) -> Result<Self> {
-        // This isn't parsed as an expression, as a splice after the call
-        // would then be taken for a second list of arguments.
-        let first: Path = input.call(Path::parse_mod_style)?;
-        let start = first.span();
-        // With dots in it, the last name is a method and what's before it is
-        // what the method is called on.
-        let mut names = Vec::new();
-        while input.peek(Token![.]) {
-            input.parse::<Token![.]>()?;
-            names.push(input.call(Ident::parse_any)?);
-        }
-        let (receiver, component) = match names.pop() {
-            Some(method) => (Some(quote!(#first #(. #names)*)), Path::from(method)),
-            None => (None, first),
-        };
-        // A component that only takes a block can leave the `()` out.
-        let (args, span) = if input.peek(token::Paren) {
-            let content;
-            let paren = parenthesized!(content in input);
-            let args = content.parse_terminated(Expr::parse, Token![,])?;
-            (args, start.join(paren.span.close()).unwrap_or(start))
-        } else if input.peek(token::Brace) {
-            (Punctuated::new(), start)
-        } else {
-            let message = "expected the arguments of a component, like `card(..)`. \
-                           Anything else that returns an `Html` is written `(f(..))`";
-            return Err(input.error(message));
+impl Call {
+    fn parse(input: &mut Input) -> Result<Self> {
+        let span = input.span();
+        let mut path = Tokens::new();
+        // The last name is the component. What's before it is a module if
+        // there's a `::` in between, and with a `.` it's a method that's called
+        // on something.
+        let name = loop {
+            let name = match input.next() {
+                Some(TokenTree::Ident(name)) => name,
+                _ => return Err(input.error("expected the name of a component")),
+            };
+            let separators = match input.rest() {
+                [a, ..] if tokens::is_punct(a, '.') => 1,
+                [a, b, ..] if tokens::is_punct(a, ':') && tokens::is_punct(b, ':') => 2,
+                _ => break name,
+            };
+            path.push(name.into());
+            path.extend(input.take(separators));
+            if !matches!(input.peek(), Some(TokenTree::Ident(_))) {
+                return Err(input.error("expected the name of a component"));
+            }
         };
 
-        let children = if input.peek(token::Brace) {
-            Some(block(input, Context::Node)?)
-        } else {
-            None
+        // A component that only takes a block can leave the `()` out.
+        let has_block = |token: &TokenTree| tokens::is_group(token, Delimiter::Brace);
+        let args = match input.eat_group(Delimiter::Parenthesis) {
+            Some(group) => {
+                let mut args: Tokens = group.stream().into_iter().collect();
+                if args.last().is_some_and(|last| !tokens::is_punct(last, ',')) {
+                    args.push(Punct::new(',', Spacing::Alone).into());
+                }
+                args
+            }
+            None if input.peek().is_some_and(has_block) => Tokens::new(),
+            None => {
+                let message = "expected the arguments of a component, like `card(..)`. \
+                               Anything else that returns an `Html` is written `(f(..))`";
+                return Err(input.error(message));
+            }
+        };
+        let children = match input.peek() {
+            Some(token) if has_block(token) => Some(block(input, Context::Node)?),
+            _ => None,
         };
 
         Ok(Call {
-            receiver,
-            component,
+            path,
+            name,
             args,
             children,
             span,
@@ -392,10 +501,10 @@ impl Parse for Call {
     }
 }
 
-impl Parse for Element {
-    fn parse(input: ParseStream) -> Result<Self> {
+impl Element {
+    fn parse(input: &mut Input) -> Result<Self> {
         let span = input.span();
-        let name = if peek_name(input) {
+        let name = if input.peek().is_some_and(is_name) {
             name(input, NameKind::Element, "expected an element name")?.text
         } else {
             "div".to_owned()
@@ -418,41 +527,46 @@ impl Parse for Element {
         let mut dot_taken = false;
 
         let children = loop {
-            if dot_taken || input.peek(Token![.]) {
-                if !dot_taken {
-                    input.parse::<Token![.]>()?;
-                }
+            if dot_taken || input.eat('.') {
                 let value;
                 (value, dot_taken) = shorthand(input)?;
                 let toggle = bracketed_expr(input)?;
                 classes.push(Class { value, toggle });
-            } else if input.peek(Token![#]) {
-                let hash = input.parse::<Token![#]>()?;
-                let value;
-                (value, dot_taken) = shorthand(input)?;
-                if id.replace(value).is_some() {
-                    return Err(Error::new(hash.span, "an element can only have one id"));
+                continue;
+            }
+            match input.peek() {
+                Some(TokenTree::Punct(punct)) if punct.as_char() == '#' => {
+                    let hash = punct.span();
+                    input.next();
+                    let value;
+                    (value, dot_taken) = shorthand(input)?;
+                    if id.replace(value).is_some() {
+                        return Err(Error::new(hash, "an element can only have one id"));
+                    }
                 }
-            } else if input.peek(Token![;]) {
-                input.parse::<Token![;]>()?;
-                break None;
-            } else if input.peek(token::Brace) {
-                break Some(block(input, Context::Node)?);
-            } else if input.is_empty() {
-                return Err(input.error("expected `{` or `;` to end the element"));
-            } else {
-                let span = input.span();
-                let attribute: Attribute = input.parse()?;
-                let taken = match attribute.name.as_str() {
-                    "class" => !classes.is_empty(),
-                    "id" => id.is_some(),
-                    _ => false,
-                };
-                if taken {
-                    let message = format!("`{}` is already set by the shorthand", attribute.name);
-                    return Err(Error::new(span, message));
+                Some(TokenTree::Punct(punct)) if punct.as_char() == ';' => {
+                    input.next();
+                    break None;
                 }
-                attributes.push(attribute);
+                Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Brace => {
+                    break Some(block(input, Context::Node)?);
+                }
+                None => return Err(input.error("expected `{` or `;` to end the element")),
+                Some(_) => {
+                    let span = input.span();
+                    let attribute = Attribute::parse(input)?;
+                    let taken = match attribute.name.as_str() {
+                        "class" => !classes.is_empty(),
+                        "id" => id.is_some(),
+                        _ => false,
+                    };
+                    if taken {
+                        let message =
+                            format!("`{}` is already set by the shorthand", attribute.name);
+                        return Err(Error::new(span, message));
+                    }
+                    attributes.push(attribute);
+                }
             }
         };
 
@@ -478,37 +592,51 @@ impl Parse for Element {
     }
 }
 
-/// Parses what comes after the `.` or `#` of a class or id shorthand. Also
-/// returns whether the `.` of a class that follows was taken, see [`Name`].
-fn shorthand(input: ParseStream) -> Result<(Value, bool)> {
-    if input.peek(token::Paren) {
-        Ok((Value::Dynamic(parenthesized_expr(input)?), false))
-    } else if input.peek(Token![<]) {
-        Ok((Value::Const(constant(input)?), false))
-    } else if input.peek(LitStr) {
-        Ok((Value::Static(input.parse::<LitStr>()?.value()), false))
-    } else {
-        let name = name(
-            input,
-            NameKind::Class,
-            "expected a name, a string literal, `(..)` or `<..>`",
-        )?;
-        Ok((Value::Static(name.text), name.dot_taken))
+/// Parses a value that's written like it would be in a template, if one comes
+/// next.
+fn value(input: &mut Input) -> Result<Option<Value>> {
+    let text = match input.peek() {
+        Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Parenthesis => {
+            return expr(input).map(|expr| Some(Value::Dynamic(expr)));
+        }
+        Some(TokenTree::Punct(punct)) if punct.as_char() == '<' => {
+            return constant(input).map(|path| Some(Value::Const(path)));
+        }
+        Some(TokenTree::Literal(literal)) => tokens::string(literal),
+        _ => None,
+    };
+    if text.is_some() {
+        input.next();
     }
+    Ok(text.map(Value::Static))
 }
 
-impl Parse for Attribute {
-    fn parse(input: ParseStream) -> Result<Self> {
-        let name = if input.peek(LitStr) {
-            let literal = input.parse::<LitStr>()?;
-            let name = literal.value();
+/// Parses what comes after the `.` or `#` of a class or id shorthand. Also
+/// returns whether the `.` of a class that follows was taken, see [`Name`].
+fn shorthand(input: &mut Input) -> Result<(Value, bool)> {
+    if let Some(value) = value(input)? {
+        return Ok((value, false));
+    }
+    let name = name(
+        input,
+        NameKind::Class,
+        "expected a name, a string literal, `(..)` or `<..>`",
+    )?;
+    Ok((Value::Static(name.text), name.dot_taken))
+}
+
+impl Attribute {
+    fn parse(input: &mut Input) -> Result<Self> {
+        let literal = match input.peek() {
+            Some(TokenTree::Literal(literal)) => tokens::string(literal),
+            _ => None,
+        };
+        let name = if let Some(name) = literal {
             let invalid = |c: char| c.is_whitespace() || c.is_control() || "\"'>/=".contains(c);
             if name.is_empty() || name.contains(invalid) {
-                return Err(Error::new(
-                    literal.span(),
-                    "this isn't a valid attribute name",
-                ));
+                return Err(input.error("this isn't a valid attribute name"));
             }
+            input.next();
             name
         } else {
             name(
@@ -519,21 +647,17 @@ impl Parse for Attribute {
             .text
         };
 
-        let kind = if input.peek(Token![=]) {
-            input.parse::<Token![=]>()?;
-            if input.peek(LitStr) {
-                AttributeKind::Value(Value::Static(input.parse::<LitStr>()?.value()))
-            } else if input.peek(LitInt) {
-                let number = input.parse::<LitInt>()?;
-                AttributeKind::Value(Value::Static(number.base10_digits().to_owned()))
-            } else if input.peek(token::Paren) {
-                AttributeKind::Value(Value::Dynamic(parenthesized_expr(input)?))
-            } else if input.peek(Token![<]) {
-                AttributeKind::Value(Value::Const(constant(input)?))
-            } else if input.peek(token::Brace) {
-                AttributeKind::Concat(block(input, Context::Attribute)?)
+        let kind = if input.eat('=') {
+            if let Some(value) = value(input)? {
+                AttributeKind::Value(value)
+            } else if let Some(number) = number(input) {
+                AttributeKind::Value(Value::Static(number))
             } else if let Some(option) = bracketed_expr(input)? {
                 AttributeKind::Optional(option)
+            } else if let Some(token) = input.peek()
+                && tokens::is_group(token, Delimiter::Brace)
+            {
+                AttributeKind::Concat(block(input, Context::Attribute)?)
             } else {
                 let message =
                     "expected a string literal, `(..)`, `<..>`, `{..}` or `[..]` as the value";
@@ -547,6 +671,21 @@ impl Parse for Attribute {
 
         Ok(Attribute { name, kind })
     }
+}
+
+/// Takes an integer, which may have a `-` in front of it.
+fn number(input: &mut Input) -> Option<String> {
+    let is_negative = input.is('-');
+    let Some(TokenTree::Literal(literal)) = input.peek_at(usize::from(is_negative)) else {
+        return None;
+    };
+    let mut number = tokens::integer(literal)?;
+    if is_negative {
+        input.next();
+        number.insert(0, '-');
+    }
+    input.next();
+    Some(number)
 }
 
 /// A name made of identifiers and numbers with `-` in between, like
@@ -570,73 +709,72 @@ enum NameKind {
     Attribute,
 }
 
-fn peek_name(input: ParseStream) -> bool {
-    input.peek(Ident::peek_any) || input.peek(LitInt) || input.peek(LitFloat)
+/// Whether a name can start with `token`.
+fn is_name(token: &TokenTree) -> bool {
+    match token {
+        TokenTree::Ident(_) => true,
+        TokenTree::Literal(literal) => tokens::is_number(literal),
+        _ => false,
+    }
 }
 
-fn name(input: ParseStream, kind: NameKind, expected: &str) -> Result<Name> {
+fn name(input: &mut Input, kind: NameKind, expected: &str) -> Result<Name> {
     let span = input.span();
     let mut text = String::new();
 
     match kind {
         NameKind::Element => {}
-        NameKind::Class => text.push_str(&joiners(input, kind)),
+        NameKind::Class => {
+            while input.eat('-') {
+                text.push('-');
+            }
+        }
         NameKind::Attribute => {
-            if input.parse::<Option<Token![@]>>()?.is_some() {
+            if input.eat('@') {
                 text.push('@');
-            } else if input.parse::<Option<Token![:]>>()?.is_some() {
+            } else if input.eat(':') {
                 text.push(':');
             }
         }
     }
 
     loop {
-        let part = if input.peek(Ident::peek_any) {
-            input.call(Ident::parse_any)?.unraw().to_string()
-        } else if input.peek(LitInt) {
-            input.parse::<LitInt>()?.to_string()
-        } else if input.peek(LitFloat) {
-            input.parse::<LitFloat>()?.to_string()
-        } else {
-            return Err(Error::new(span, expected));
-        };
-        if let Some(number) = part.strip_suffix('.') {
-            text.push_str(number);
+        let start = text.len();
+        match input.peek() {
+            Some(TokenTree::Ident(name)) => {
+                let name = name.to_string();
+                text.push_str(name.strip_prefix("r#").unwrap_or(&name));
+            }
+            Some(TokenTree::Literal(literal)) if tokens::is_number(literal) => {
+                text.push_str(&literal.to_string());
+            }
+            _ => return Err(Error::new(span, expected)),
+        }
+        input.next();
+        if text.len() > start && text.ends_with('.') {
+            text.pop();
             return Ok(Name {
                 text,
                 dot_taken: true,
             });
         }
-        text.push_str(&part);
 
         // A `-` only belongs to the name if more of the name comes after it.
-        let ahead = input.fork();
-        if joiners(&ahead, kind).is_empty() || !peek_name(&ahead) {
+        let mut joiners = 0;
+        while let Some(TokenTree::Punct(punct)) = input.peek_at(joiners)
+            && let c = punct.as_char()
+            && (c == '-' || c == ':' && kind == NameKind::Attribute)
+        {
+            text.push(c);
+            joiners += 1;
+        }
+        if joiners == 0 || !input.peek_at(joiners).is_some_and(is_name) {
+            text.truncate(text.len() - joiners);
             return Ok(Name {
                 text,
                 dot_taken: false,
             });
         }
-        text.push_str(&joiners(input, kind));
-    }
-}
-
-fn joiners(input: ParseStream, kind: NameKind) -> String {
-    let mut joiners = String::new();
-    loop {
-        if input
-            .parse::<Option<Token![-]>>()
-            .is_ok_and(|dash| dash.is_some())
-        {
-            joiners.push('-');
-        } else if kind == NameKind::Attribute
-            && input
-                .parse::<Option<Token![:]>>()
-                .is_ok_and(|colon| colon.is_some())
-        {
-            joiners.push(':');
-        } else {
-            return joiners;
-        }
+        input.take(joiners);
     }
 }

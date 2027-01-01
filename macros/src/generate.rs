@@ -1,100 +1,158 @@
 use crate::ast::*;
-use proc_macro2::{Span, TokenStream};
-use quote::{ToTokens, quote, quote_spanned};
-use syn::spanned::Spanned;
-use syn::visit::{self, Visit};
+use crate::tokens::{self, Code, Error, Input, Result, Tokens};
+use proc_macro::{Delimiter, Group, Ident, Span, TokenTree};
 
-pub fn html(fragment: &Fragment) -> syn::Result<TokenStream> {
+pub fn html(fragment: &Fragment) -> Result<Code> {
+    let at = Span::call_site();
+    let mut code = Code::default();
+    let scope = fragment.scope.as_deref();
     let mut generator = Generator::default();
-    generator.nodes(&fragment.template.0, Context::Node);
+    generator.nodes(&fragment.nodes, Context::Node);
 
-    let scope = fragment.scope.as_ref();
     if generator.code.is_empty() {
-        let html = static_expr(generator.tail.expr());
+        let Some(scope) = scope else {
+            static_expr(&mut code, &generator.tail);
+            return Ok(code);
+        };
         // The scope is still used, so that it isn't an unused variable in a
-        // component that happens to have nothing dynamic in it.
-        let scope = scope.into_iter();
-        return Ok(quote!({ #(let _ = &#scope;)* #html }));
+        // function that happens to have nothing dynamic in it.
+        code.braces(at, |code| {
+            code.src(at, "let _ = &");
+            code.copy(scope);
+            code.src(at, ";");
+            static_expr(code, &generator.tail);
+        });
+        return Ok(code);
     }
     let Some(scope) = scope else {
         return Err(no_scope());
     };
 
-    let imports = imports();
-    let code = generator.finish();
-    let closure = quote!(move |__gaud_buf: &mut ::gaud::Buffer| { #imports #code });
-    let scope_of = scope_of();
-    if !has_call(&fragment.template.0) {
-        return Ok(quote!(::gaud::Scope::html(#scope_of(#scope), #closure)));
+    let has_call = first_call(&fragment.nodes).is_some();
+    let html = |code: &mut Code, scope: &[TokenTree], inner: Code| {
+        code.src(at, "::gaud::Scope::html");
+        code.parens(at, |code| {
+            code.src(at, "::gaud::__private::scope");
+            code.parens(at, |code| code.copy(scope));
+            code.src(at, ", move |__gaud_buf|");
+            code.braces(at, |code| {
+                imports(code, &[]);
+                code.extend(inner);
+            });
+        });
+    };
+    if !has_call {
+        html(&mut code, scope, generator.finish());
+    } else if let [TokenTree::Ident(_)] = scope {
+        let mut inner = Code::default();
+        with_context(&mut inner, scope, generator.finish());
+        html(&mut code, scope, inner);
+    } else {
+        let mut inner = Code::default();
+        let context = Ident::new("__gaud_cx", at);
+        html(&mut inner, &[context.into()], generator.finish());
+        with_context(&mut code, scope, inner);
     }
-    // Components are handed the context, so it needs a name. A `match` gives
-    // it one without ending the life of a scope that was made right in the
-    // macro's arguments, which a `let` would do.
-    Ok(quote! {
-        match #scope {
-            __gaud_cx => ::gaud::Scope::html(#scope_of(__gaud_cx), #closure),
-        }
-    })
+    Ok(code)
 }
 
-/// Returns the function that gets the scope out of what a template was
-/// given, which is a scope or a context with one in it.
-fn scope_of() -> TokenStream {
-    quote!(<_ as ::gaud::__private::Hand<::gaud::Scope>>::hand)
+/// Adds `inner` with the value of `scope` as `__gaud_cx` in it, which is what
+/// components are handed.
+fn with_context(code: &mut Code, scope: &[TokenTree], inner: Code) {
+    let at = Span::call_site();
+    if let [TokenTree::Ident(_)] = scope {
+        code.src(at, "let __gaud_cx =");
+        code.copy(scope);
+        code.src(at, ";");
+        code.extend(inner);
+        return;
+    }
+    // A `let` would end the life of a scope that was made right in the macro's
+    // arguments.
+    code.src(at, "match");
+    code.copy(scope);
+    code.braces(at, |code| {
+        code.src(at, "__gaud_cx =>");
+        code.braces(at, |code| code.extend(inner));
+    });
 }
 
-/// Returns an expression for an `Html` of a constant string.
-pub fn static_html(html: &str) -> TokenStream {
-    static_expr(quote!(#html))
+/// Returns an expression for an `Html` of an empty string.
+pub fn empty_html(code: &mut Code) {
+    static_expr(code, &Markup::default());
 }
 
-/// Does what [`static_html`] does for an expression that's a constant string.
-fn static_expr(html: TokenStream) -> TokenStream {
-    quote!(::gaud::Html::from_static(const { &::gaud::__private::Static::new(#html) }))
+/// Adds an expression for an `Html` of `markup`.
+fn static_expr(code: &mut Code, markup: &Markup) {
+    let at = Span::call_site();
+    code.src(at, "::gaud::Html::from_static");
+    code.parens(at, |code| {
+        code.src(at, "const");
+        code.braces(at, |code| {
+            code.src(at, "&::gaud::__private::Static::new");
+            code.parens(at, |code| markup.expr(code));
+        });
+    });
 }
 
-pub fn html_to(write: &Write) -> syn::Result<TokenStream> {
-    if let Some(span) = first_call(&write.template.0) {
+pub fn html_to(write: &Write) -> Result<Code> {
+    if let Some(span) = first_call(&write.nodes) {
         let message = "a component can't be used in `html_to!`, which has no context to hand it";
-        return Err(syn::Error::new(span, message));
+        return Err(Error::new(span, message));
     }
-    let buffer = &write.buffer;
-    let imports = imports();
     // What's spliced in is run right in the caller's function here, so it
     // can leave it with a `?`.
     let mut generator = Generator {
         can_leave: true,
         ..Generator::default()
     };
-    generator.nodes(&write.template.0, Context::Node);
-    let code = generator.finish();
-    Ok(quote!({
-        let __gaud_buf: &mut ::gaud::Buffer = #buffer;
-        #imports
-        #code
-    }))
+    generator.nodes(&write.nodes, Context::Node);
+
+    let at = Span::call_site();
+    let mut code = Code::default();
+    code.braces(at, |code| {
+        code.src(at, "let __gaud_buf: &mut ::gaud::Buffer =");
+        code.copy(&write.buffer);
+        code.src(at, ";");
+        imports(code, &[]);
+        code.extend(generator.finish());
+    });
+    Ok(code)
 }
 
 /// Returns an expression for the text of a `text!`. Without `move` it's a
 /// reference to a temporary, which lives as long as the `let` that the text
 /// is bound with.
-pub fn text(template: &TextTemplate) -> TokenStream {
+pub fn text(template: &TextTemplate) -> Code {
+    let at = Span::call_site();
+    let mut code = Code::default();
     if !template.owned
         && let Some(pieces) = pieces(&template.nodes)
     {
-        return quote!(&::gaud::__private::Pieces { pieces: &[#pieces] });
+        code.src(at, "&::gaud::__private::Pieces");
+        code.braces(at, |code| {
+            code.src(at, "pieces: &");
+            code.group(Delimiter::Bracket, at, |code| code.extend(pieces));
+        });
+        return code;
     }
 
-    let imports = imports();
     let mut generator = Generator::default();
     generator.nodes(&template.nodes, Context::Attribute);
-    let code = generator.finish();
-    if template.owned {
-        return quote! {
-            ::gaud::TextFn(move |__gaud_buf: &mut ::gaud::Buffer| { #imports #code })
-        };
-    }
-    quote!(&::gaud::TextFn(|__gaud_buf: &mut ::gaud::Buffer| { #imports #code }))
+    let (start, closure) = if template.owned {
+        ("::gaud::TextFn", "move |__gaud_buf: &mut ::gaud::Buffer|")
+    } else {
+        ("&::gaud::TextFn", "|__gaud_buf: &mut ::gaud::Buffer|")
+    };
+    code.src(at, start);
+    code.parens(at, |code| {
+        code.src(at, closure);
+        code.braces(at, |code| {
+            imports(code, &[]);
+            code.extend(generator.finish());
+        });
+    });
+    code
 }
 
 /// Returns the elements of a list that has the same text as `nodes`, which is
@@ -102,13 +160,16 @@ pub fn text(template: &TextTemplate) -> TokenStream {
 ///
 /// The list is made before it's rendered, so this only works if that can't be
 /// told apart, as nothing is run to get at the values.
-fn pieces(nodes: &[Node]) -> Option<TokenStream> {
-    let mut pieces = TokenStream::new();
+fn pieces(nodes: &[Node]) -> Option<Code> {
+    let at = Span::call_site();
+    let mut pieces = Code::default();
     let mut markup = Generator::default();
-    let push_markup = |markup: &mut Generator, pieces: &mut TokenStream| {
+    let push_markup = |markup: &mut Generator, pieces: &mut Code| {
         if !markup.tail.is_empty() {
-            let html = std::mem::take(&mut markup.tail).expr();
-            pieces.extend(quote!(::gaud::__private::Piece::Html(#html),));
+            let html = std::mem::take(&mut markup.tail);
+            pieces.src(at, "::gaud::__private::Piece::Html");
+            pieces.parens(at, |code| html.expr(code));
+            pieces.src(at, ",");
         }
     };
     for node in nodes {
@@ -118,11 +179,17 @@ fn pieces(nodes: &[Node]) -> Option<TokenStream> {
             Node::Splice(expr) => {
                 let place = place(expr)?;
                 push_markup(&mut markup, &mut pieces);
-                pieces.extend(quote_spanned! {expr.span()=> {
-                    #[allow(unused_imports)]
-                    use ::gaud::__private::{ViaDisplayPiece as _, ViaTextPiece as _};
-                    ::gaud::__private::Attr(&(#place)).__gaud_piece()
-                },});
+                let span = expr.span();
+                pieces.braces(span, |code| {
+                    imports(code, &[]);
+                    code.src(span, "__GaudAttr");
+                    code.parens(span, |code| {
+                        code.src(span, "&");
+                        code.parens(span, |code| code.extend(place));
+                    });
+                    code.src(span, ".__gaud_piece()");
+                });
+                pieces.src(at, ",");
             }
             _ => return None,
         }
@@ -131,23 +198,53 @@ fn pieces(nodes: &[Node]) -> Option<TokenStream> {
     Some(pieces)
 }
 
-/// Returns the value that `expr` names, if it does nothing else and so isn't
-/// anything that has to be run.
+/// Returns the value that the expression in `group` names, if it does nothing
+/// else and so isn't anything that has to be run.
 ///
 /// A reference to a value is taken off, as it would be a temporary that the
 /// text can't hold on to.
-fn place(expr: &syn::Expr) -> Option<&syn::Expr> {
-    match expr {
-        syn::Expr::Path(_) | syn::Expr::Lit(_) => Some(expr),
-        syn::Expr::Field(field) => place(&field.base).map(|_| expr),
-        syn::Expr::Paren(paren) => place(&paren.expr),
-        syn::Expr::Reference(reference) => place(&reference.expr),
-        _ => None,
+fn place(group: &Group) -> Option<Tokens> {
+    let tokens: Tokens = group.stream().into_iter().collect();
+    let mut rest = &tokens[..];
+    while let [first, after @ ..] = rest
+        && tokens::is_punct(first, '&')
+    {
+        rest = after;
     }
+    let is_plain =
+        |group: &Group| matches!(group.delimiter(), Delimiter::Parenthesis | Delimiter::None);
+    if let [TokenTree::Group(inner)] = rest
+        && is_plain(inner)
+    {
+        return place(inner);
+    }
+    // What's left has to be names or numbers with a `.` or `::` in between.
+    let mut after_name = false;
+    for (i, token) in rest.iter().enumerate() {
+        after_name = match token {
+            TokenTree::Punct(punct) => match punct.as_char() {
+                '.' if after_name => false,
+                ':' => false,
+                _ => return None,
+            },
+            TokenTree::Ident(name) if !after_name => {
+                let runs = ["return", "break", "continue", "await"];
+                if runs.contains(&&*name.to_string()) {
+                    return None;
+                }
+                true
+            }
+            TokenTree::Literal(_) if !after_name => true,
+            TokenTree::Group(inner) if i == 0 && is_plain(inner) => place(inner).is_some(),
+            _ => return None,
+        }
+    }
+    after_name.then(|| rest.to_vec())
 }
 
 /// Returns an expression for the constant that an `escaped!` makes.
-pub fn escaped(template: &TextTemplate) -> syn::Result<TokenStream> {
+pub fn escaped(template: &TextTemplate) -> Result<Code> {
+    let at = Span::call_site();
     let mut markup = Generator::default();
     for node in &template.nodes {
         match node {
@@ -156,76 +253,66 @@ pub fn escaped(template: &TextTemplate) -> syn::Result<TokenStream> {
             _ => {
                 let message = "an `escaped!` is put together when it's compiled, so it can only \
                                have text and `<CONSTANT>`s in it";
-                return Err(syn::Error::new(Span::call_site(), message));
+                return Err(Error::new(at, message));
             }
         }
     }
-    let html = markup.tail.expr();
-    Ok(quote!(::gaud::__private::escaped(#html)))
+    let mut code = Code::default();
+    code.src(at, "::gaud::__private::escaped");
+    code.parens(at, |code| markup.tail.expr(code));
+    Ok(code)
 }
 
-/// Returns an expression for the closure that renders the template of an
-/// `html!`, which is what a component gives as its template.
-pub fn template(fragment: &Fragment) -> syn::Result<TokenStream> {
-    let render = render(fragment)?;
-    Ok(quote!(move |__gaud_buf: &mut ::gaud::Buffer| #render))
+/// The template of a component, as statements that render it into
+/// `__gaud_buf`.
+pub struct Rendered {
+    /// What renders it, or only what's in front of its block if it's split.
+    pub code: Code,
+    /// What pushes the markup after the block.
+    pub after: Option<Code>,
+    /// Whether the code uses the scope that the template was given.
+    pub uses_scope: bool,
 }
 
-/// Returns a block that renders the template of an `html!` into `__gaud_buf`.
-pub fn render(fragment: &Fragment) -> syn::Result<TokenStream> {
-    let mut generator = Generator::default();
-    generator.nodes(&fragment.template.0, Context::Node);
-    let is_static = generator.code.is_empty();
-    let code = generator.finish();
-    match &fragment.scope {
-        Some(scope) => Ok(with_context(scope, &code)),
-        None if is_static => Ok(quote!({ #code })),
-        None => Err(no_scope()),
-    }
-}
-
-/// Returns a block with `code` in it, where components are handed `scope`.
-fn with_context(scope: &syn::Expr, code: &TokenStream) -> TokenStream {
-    let imports = imports();
-    quote!({ match #scope { __gaud_cx => { #imports #code } } })
-}
-
-/// The code of a template in two halves, for before and after its block.
-pub struct Halves {
-    pub before: TokenStream,
-    /// This only pushes markup, and there may be none.
-    pub after: Option<TokenStream>,
-}
-
-/// Splits a template at the splice of `block`.
+/// Returns the code of a component's template.
 ///
-/// Returns `None` if that's inside of any control flow, or if there's anything
-/// dynamic after it.
-pub fn halves(fragment: &Fragment, block: &syn::Ident) -> Option<Halves> {
+/// It's split at the splice of `block` if there is one, unless that's inside
+/// of any control flow, or there's anything dynamic after it.
+pub fn render(fragment: &Fragment, block: Option<&str>) -> Result<Rendered> {
     let mut generator = Generator {
-        split_at: Some(block),
+        split_at: block,
         ..Generator::default()
     };
-    generator.nodes(&fragment.template.0, Context::Node);
-    let before = generator.before.take()?;
-    if !generator.code.is_empty() {
-        return None;
+    generator.nodes(&fragment.nodes, Context::Node);
+    let mut after = None;
+    let mut code = match generator.before.take() {
+        Some(before) if generator.code.is_empty() => {
+            after = Some(generator.finish());
+            before
+        }
+        Some(_) => return render(fragment, None),
+        None if generator.code.is_empty() && fragment.scope.is_none() => generator.finish(),
+        None if fragment.scope.is_none() => return Err(no_scope()),
+        None => generator.finish(),
+    };
+    let uses_scope = first_call(&fragment.nodes).is_some();
+    if let Some(scope) = &fragment.scope
+        && uses_scope
+    {
+        let inner = std::mem::take(&mut code);
+        with_context(&mut code, scope, inner);
     }
-    let after = generator.finish();
-    Some(Halves {
-        before: with_context(fragment.scope.as_ref()?, &before),
-        after: (!after.is_empty()).then_some(after),
+    Ok(Rendered {
+        code,
+        after,
+        uses_scope,
     })
 }
 
-fn no_scope() -> syn::Error {
+fn no_scope() -> Error {
     let message = "a template with dynamic parts needs a scope to keep \
                    what it captures, as in `html!(cx, ..)`";
-    syn::Error::new(Span::call_site(), message)
-}
-
-fn has_call(nodes: &[Node]) -> bool {
-    first_call(nodes).is_some()
+    Error::new(Span::call_site(), message)
 }
 
 /// Returns where the first component call in `nodes` is.
@@ -248,26 +335,24 @@ fn first_call_in_if(conditional: &If) -> Option<Span> {
     })
 }
 
-/// The traits that the code for a splice calls its methods through.
-fn imports() -> TokenStream {
-    quote! {
-        #[allow(unused_imports)]
-        use ::gaud::__private::via::*;
+/// Adds the import of what the code for a template uses. Naming `used` next
+/// to that makes it count as used where the user imported it.
+pub fn imports(code: &mut Code, used: &[TokenTree]) {
+    let at = Span::call_site();
+    code.src(at, "#[allow(unused_imports)] use");
+    if used.is_empty() {
+        code.src(at, "::gaud::__private::via::*;");
+        return;
     }
-}
-
-/// Returns the path of one of the functions that `#[component]` adds next to
-/// `component`.
-fn hidden(what: &str, component: &syn::Path) -> syn::Path {
-    let mut path = component.clone();
-    if let Some(last) = path.segments.last_mut() {
-        last.ident = quote::format_ident!("__gaud_{what}_{}", last.ident);
-    }
-    path
+    code.braces(at, |code| {
+        code.copy(used);
+        code.src(at, "as _, ::gaud::__private::via::*");
+    });
+    code.src(at, ";");
 }
 
 /// How the value of a splice is handed to the code that renders it.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 enum Pass {
     /// By reference, so that a variable can still be used afterwards.
     Borrowed,
@@ -278,10 +363,41 @@ enum Pass {
 impl Pass {
     /// A call is the one kind of expression that we know makes a new value,
     /// which nothing else can use after it's rendered.
-    fn of(expr: &syn::Expr) -> Pass {
-        match expr {
-            syn::Expr::Call(_) | syn::Expr::MethodCall(_) => Pass::Owned,
-            _ => Pass::Borrowed,
+    fn of(expr: &[TokenTree]) -> Pass {
+        let [before @ .., last] = expr else {
+            return Pass::Borrowed;
+        };
+        if !tokens::is_group(last, Delimiter::Parenthesis) || before.is_empty() {
+            return Pass::Borrowed;
+        }
+        // Anything but names, `.`, `::`, `?` and what's in a `::<..>` may be
+        // an operator, and then the call is only a part of the expression.
+        let mut depth = 0;
+        let mut previous = ' ';
+        for token in before {
+            let current = match token {
+                TokenTree::Punct(punct) => punct.as_char(),
+                TokenTree::Ident(_) if previous == 'a' && depth == 0 => return Pass::Borrowed,
+                TokenTree::Ident(_) => 'a',
+                TokenTree::Group(_) => '(',
+                TokenTree::Literal(_) => '0',
+            };
+            match current {
+                '<' if depth > 0 || previous == ':' || previous == ' ' => depth += 1,
+                '>' if depth > 0 && previous != '-' => depth -= 1,
+                '.' if previous == '.' => return Pass::Borrowed,
+                'a' | '(' | '0' | '.' | ':' | '?' => {}
+                // This is a macro, as in `format!(..).len()`.
+                '!' if previous == 'a' => {}
+                _ if depth > 0 => {}
+                _ => return Pass::Borrowed,
+            }
+            previous = current;
+        }
+        if matches!(previous, 'a' | '(' | '>' | '?') {
+            Pass::Owned
+        } else {
+            Pass::Borrowed
         }
     }
 }
@@ -293,7 +409,7 @@ struct Markup(Vec<Piece>);
 enum Piece {
     Html(String),
     /// An `Escaped` constant.
-    Const(syn::ExprPath),
+    Const(Tokens),
 }
 
 impl Markup {
@@ -309,31 +425,44 @@ impl Markup {
         }
     }
 
-    /// Returns an expression for the markup as a `&'static str`.
-    fn expr(&self) -> TokenStream {
-        if let [] | [Piece::Html(_)] = &*self.0 {
-            let html = match self.0.first() {
-                Some(Piece::Html(html)) => html.as_str(),
-                _ => "",
-            };
-            return quote!(#html);
+    /// Adds an expression for the markup as a `&'static str`.
+    fn expr(&self, code: &mut Code) {
+        let at = Span::call_site();
+        match &*self.0 {
+            [] => return code.str(""),
+            [Piece::Html(html)] => return code.str(html),
+            _ => {}
         }
         // The constants are only known to the compiler, so the pieces are
         // joined by functions that it runs.
-        let parts = self.0.iter().map(|piece| match piece {
-            Piece::Html(html) => quote!(#html),
-            Piece::Const(path) => quote_spanned! {path.span()=>
-                ::gaud::__private::escaped_str(#path)
-            },
-        });
-        let parts = quote!(&[#(#parts),*]);
+        let parts = |code: &mut Code| {
+            code.src(at, "&");
+            code.group(Delimiter::Bracket, at, |code| {
+                for piece in &self.0 {
+                    match piece {
+                        Piece::Html(html) => code.str(html),
+                        Piece::Const(path) => {
+                            let span = path[0].span();
+                            code.src(span, "::gaud::__private::escaped_str");
+                            code.parens(span, |code| code.copy(path));
+                        }
+                    }
+                    code.src(at, ",");
+                }
+            });
+        };
         // Every constant item costs the compiler some time, so this makes
         // do with one and the length of its type.
-        quote!({
-            const __GAUD_JOINED: [u8; ::gaud::__private::joined_len(#parts)] =
-                ::gaud::__private::join(#parts);
-            ::gaud::__private::joined_str(&__GAUD_JOINED)
-        })
+        code.braces(at, |code| {
+            code.src(at, "const __GAUD_JOINED:");
+            code.group(Delimiter::Bracket, at, |code| {
+                code.src(at, "u8; ::gaud::__private::joined_len");
+                code.parens(at, parts);
+            });
+            code.src(at, "= ::gaud::__private::join");
+            code.parens(at, parts);
+            code.src(at, "; ::gaud::__private::joined_str(&__GAUD_JOINED)");
+        });
     }
 }
 
@@ -343,13 +472,13 @@ impl Markup {
 /// has to go after it, so that neighbouring pieces end up in one literal.
 #[derive(Default)]
 struct Generator<'a> {
-    code: TokenStream,
+    code: Code,
     tail: Markup,
     /// The parameter for the block of a component, whose splice is where the
     /// template is split.
-    split_at: Option<&'a syn::Ident>,
+    split_at: Option<&'a str>,
     /// The code from before that splice, once it was reached.
-    before: Option<TokenStream>,
+    before: Option<Code>,
     /// Whether the code is put where a splice can leave the function it's
     /// in, which isn't so for the closure of an `html!`.
     can_leave: bool,
@@ -367,11 +496,22 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// Returns the statements that render `nodes`.
-    fn block(&self, nodes: &[Node], context: Context) -> TokenStream {
+    /// Adds a `{ }` with the statements that render `nodes`.
+    fn block(&mut self, nodes: &Block, context: Context) {
         let mut generator = self.nested();
-        generator.nodes(nodes, context);
-        generator.finish()
+        generator.nodes(&nodes.0, context);
+        self.braces(generator);
+    }
+
+    /// Adds a `{ }` with what `generator` made.
+    fn braces(&mut self, generator: Generator) {
+        let inner = generator.finish();
+        self.code
+            .braces(Span::call_site(), |code| code.extend(inner));
+    }
+
+    fn src(&mut self, src: &str) {
+        self.code.src(Span::call_site(), src);
     }
 
     /// Whether the markup in front of a splice of `expr` can be pushed by
@@ -380,7 +520,7 @@ impl<'a> Generator<'a> {
     /// That call is made after `expr` is evaluated. If `expr` leaves the
     /// function, as `(text.parse::<u32>()?)` can in an `html_to!`, the
     /// markup has to be in the buffer by then like the rest before it.
-    fn fuses(&self, expr: &syn::Expr) -> bool {
+    fn fuses(&self, expr: &Group) -> bool {
         !self.can_leave || !leaves(expr)
     }
 
@@ -389,36 +529,41 @@ impl<'a> Generator<'a> {
     }
 
     fn text(&mut self, text: &str) {
-        let mut html = String::new();
-        for c in text.chars() {
-            match c {
-                '&' => html.push_str("&amp;"),
-                '<' => html.push_str("&lt;"),
-                '>' => html.push_str("&gt;"),
-                '"' => html.push_str("&quot;"),
-                c => html.push(c),
+        let bytes = text.as_bytes();
+        let (mut start, mut at) = (0, 0);
+        while at < bytes.len() {
+            let escape = match bytes[at] {
+                b'&' => "&amp;",
+                b'<' => "&lt;",
+                b'>' => "&gt;",
+                b'"' => "&quot;",
+                _ => "",
+            };
+            if !escape.is_empty() {
+                self.html(&text[start..at]);
+                self.html(escape);
+                start = at + 1;
             }
+            at += 1;
         }
-        self.tail.push_str(&html);
+        self.html(&text[start..]);
     }
 
-    fn constant(&mut self, path: &syn::ExprPath) {
-        self.tail.0.push(Piece::Const(path.clone()));
-    }
-
-    fn code(&mut self, code: TokenStream) {
-        self.flush();
-        self.code.extend(code);
+    fn constant(&mut self, path: &[TokenTree]) {
+        self.tail.0.push(Piece::Const(path.to_vec()));
     }
 
     fn flush(&mut self) {
         if !self.tail.is_empty() {
-            let html = std::mem::take(&mut self.tail).expr();
-            self.code.extend(quote!(__gaud_buf.push_unescaped(#html);));
+            let at = Span::call_site();
+            let html = std::mem::take(&mut self.tail);
+            self.src("__gaud_buf.push_unescaped");
+            self.code.parens(at, |code| html.expr(code));
+            self.src(";");
         }
     }
 
-    fn finish(mut self) -> TokenStream {
+    fn finish(mut self) -> Code {
         self.flush();
         self.code
     }
@@ -433,40 +578,59 @@ impl<'a> Generator<'a> {
         match node {
             Node::Text(text) => self.text(text),
             Node::Const(path) => self.constant(path),
-            Node::Splice(syn::Expr::Path(path))
-                if self.split_at.is_some() && path.path.get_ident() == self.split_at =>
-            {
-                self.flush();
-                self.before = Some(std::mem::take(&mut self.code));
-            }
             Node::Splice(expr) => {
-                let fuse = self.fuses(expr);
-                self.splice(expr, expr.span(), context, Pass::of(expr), fuse);
+                let tokens: Tokens = expr.stream().into_iter().collect();
+                if let Some(name) = self.split_at
+                    && let [token] = &*tokens
+                    && tokens::is_ident(token, name)
+                {
+                    self.flush();
+                    self.before = Some(std::mem::take(&mut self.code));
+                    return;
+                }
+                let pass = match context {
+                    Context::Node => Pass::of(&tokens),
+                    Context::Attribute => Pass::Borrowed,
+                };
+                self.splice(expr, context, pass);
             }
             Node::Block(block) => self.scoped(block, context),
             Node::Element(element) => self.element(element),
             Node::Call(call) => self.call(call),
             Node::If(conditional) => {
-                let code = self.if_(conditional, context);
-                self.code(code);
+                self.flush();
+                self.if_(conditional, context);
             }
             Node::For(For { pat, iter, body }) => {
-                let body = self.block(&body.0, context);
-                self.code(quote!(for #pat in #iter { #body }));
+                self.flush();
+                self.src("for");
+                self.code.copy(pat);
+                self.src("in");
+                self.code.copy(iter);
+                self.block(body, context);
             }
             Node::While(While { cond, body }) => {
-                let body = self.block(&body.0, context);
-                self.code(quote!(while #cond { #body }));
+                self.flush();
+                self.src("while");
+                self.code.copy(cond);
+                self.block(body, context);
             }
             Node::Match(Match { scrutinee, arms }) => {
-                let arms = arms.iter().map(|Arm { pat, guard, body }| {
-                    let guard = guard.as_ref().map(|guard| quote!(if #guard));
-                    let body = self.block(&body.0, context);
-                    quote!(#pat #guard => { #body })
-                });
-                self.code(quote!(match #scrutinee { #(#arms)* }));
+                self.flush();
+                self.src("match");
+                self.code.copy(scrutinee);
+                let mut inner = self.nested();
+                for Arm { pat, body } in arms {
+                    inner.code.copy(pat);
+                    inner.src("=>");
+                    inner.block(body, context);
+                }
+                self.braces(inner);
             }
-            Node::Let(local) => self.code(local.to_token_stream()),
+            Node::Let(binding) => {
+                self.flush();
+                self.code.copy(binding);
+            }
         }
     }
 
@@ -474,60 +638,66 @@ impl<'a> Generator<'a> {
     /// `@let` among them that would otherwise leak into what comes after.
     fn scoped(&mut self, nodes: &Block, context: Context) {
         if nodes.0.iter().any(|node| matches!(node, Node::Let(_))) {
-            let body = self.block(&nodes.0, context);
-            self.code(quote!({ #body }));
+            self.flush();
+            self.block(nodes, context);
         } else {
             self.nodes(&nodes.0, context);
         }
     }
 
-    /// Generates code that renders the value of `expr`.
+    /// Generates code that renders the value of `expr`, which is in
+    /// parentheses.
     ///
-    /// The code gets `span`, so that a type that can't be rendered is
-    /// reported there and not on the whole macro. With `fuse`, the markup
-    /// in front of the splice is pushed by the call that renders it, which
+    /// The code gets the span of that, so that a type that can't be rendered
+    /// is reported there and not on the whole macro. The markup in front of
+    /// the splice is pushed by the call that renders it if it can be, which
     /// saves the call to push it.
-    fn splice(
-        &mut self,
-        expr: &dyn ToTokens,
-        span: Span,
-        context: Context,
-        pass: Pass,
-        fuse: bool,
-    ) {
-        if !fuse {
+    fn splice(&mut self, expr: &Group, context: Context, pass: Pass) {
+        if !self.fuses(expr) {
             self.flush();
         }
-        let value = match pass {
-            Pass::Borrowed => quote_spanned!(span=> &(#expr)),
-            Pass::Owned => quote_spanned!(span=> #expr),
-        };
+        let span = expr.span();
+        let mut value = expr.clone();
+        if pass == Pass::Borrowed {
+            let mut code = Code::default();
+            code.src(span, "&");
+            code.push(value);
+            value = Group::new(Delimiter::Parenthesis, code.stream());
+            value.set_span(span);
+        }
+        self.render(span, context, value);
+    }
+
+    /// Generates code that renders `value`, which is in parentheses.
+    fn render(&mut self, span: Span, context: Context, value: Group) {
         let html = std::mem::take(&mut self.tail);
-        let (html, no_html) = (html.expr(), html.is_empty());
-        self.code.extend(match (context, no_html) {
-            (Context::Node, true) => quote_spanned! {span=>
-                ::gaud::__private::Node(#value).__gaud_node(__gaud_buf);
-            },
-            (Context::Node, false) => quote_spanned! {span=>
-                ::gaud::__private::Node(#value).__gaud_node_after(__gaud_buf, #html);
-            },
-            (Context::Attribute, true) => quote_spanned! {span=>
-                ::gaud::__private::Attr(#value).__gaud_attr(__gaud_buf);
-            },
-            (Context::Attribute, false) => quote_spanned! {span=>
-                ::gaud::__private::Attr(#value).__gaud_attr_after(__gaud_buf, #html);
-            },
+        let (wrapper, method) = match (context, html.is_empty()) {
+            (Context::Node, true) => ("__GaudNode", ".__gaud_node"),
+            (Context::Node, false) => ("__GaudNode", ".__gaud_node_after"),
+            (Context::Attribute, true) => ("__GaudAttr", ".__gaud_attr"),
+            (Context::Attribute, false) => ("__GaudAttr", ".__gaud_attr_after"),
+        };
+        self.code.src(span, wrapper);
+        self.code.push(value);
+        self.code.src(span, method);
+        // The buffer is named where the macro was called. If the splice came
+        // through a `macro_rules!`, there's no such variable at its own span.
+        let at = Span::call_site();
+        self.code.parens(at, |code| {
+            code.src(at, "__gaud_buf");
+            if !html.is_empty() {
+                code.src(at, ",");
+                html.expr(code);
+            }
         });
+        self.code.src(span, ";");
     }
 
     fn value(&mut self, value: &Value) {
         match value {
             Value::Static(text) => self.text(text),
             Value::Const(path) => self.constant(path),
-            Value::Dynamic(expr) => {
-                let fuse = self.fuses(expr);
-                self.splice(expr, expr.span(), Context::Attribute, Pass::Borrowed, fuse);
-            }
+            Value::Dynamic(expr) => self.splice(expr, Context::Attribute, Pass::Borrowed),
         }
     }
 
@@ -538,29 +708,35 @@ impl<'a> Generator<'a> {
     /// there's nothing dynamic in it, it's passed as an `Html` like any other
     /// argument, since that's only a pointer to a constant.
     fn call(&mut self, call: &Call) {
-        let (receiver, args) = (call.receiver.iter(), call.args.iter());
-        let (mut what, mut last) = ("component", None);
+        self.flush();
+        let (span, at) = (call.span, Span::call_site());
+        let mut what = "component";
+        let mut last = Code::default();
         if let Some(children) = &call.children {
-            let mut block = Generator::default();
+            let mut block = self.nested();
             block.nodes(&children.0, Context::Node);
-            last = Some(if block.code.is_empty() {
-                let html = static_expr(block.tail.expr());
-                quote_spanned!(call.span=> ::gaud::__private::FromBlock::from_block(&#html),)
+            if block.code.is_empty() {
+                last.src(span, "::gaud::__private::FromBlock::from_block");
+                last.parens(span, |code| {
+                    code.src(span, "&");
+                    static_expr(code, &block.tail);
+                });
             } else {
                 what = "takes_a_block";
-                let block = block.finish();
-                quote!(|__gaud_buf: &mut ::gaud::Buffer| { #block },)
-            });
+                last.src(at, "|__gaud_buf|");
+                last.braces(at, |code| code.extend(block.finish()));
+            }
+            last.src(at, ",");
         }
-        let function = hidden(what, &call.component);
-        self.code(quote_spanned! {call.span=>
-            #(#receiver .)* #function(
-                ::gaud::__private::Hand::hand(__gaud_cx),
-                #(#args,)*
-                #last
-                __gaud_buf,
-            );
+        self.code.copy(&call.path);
+        self.code.push(hidden(what, &call.name));
+        self.code.parens(span, |code| {
+            code.src(at, "__gaud_hand(__gaud_cx),");
+            code.copy(&call.args);
+            code.extend(last);
+            code.src(at, "__gaud_buf");
         });
+        self.src(";");
     }
 
     fn element(&mut self, element: &Element) {
@@ -594,105 +770,119 @@ impl<'a> Generator<'a> {
         self.html(">");
         if let Some(children) = &element.children {
             self.scoped(children, Context::Node);
-            self.html(&format!("</{name}>"));
+            self.html("</");
+            self.html(name);
+            self.html(">");
         }
     }
 
     fn attribute(&mut self, attribute: &Attribute) {
-        let name = &attribute.name;
-        let open = format!(" {name}=\"");
+        let mut open = String::from(" ");
+        open.push_str(&attribute.name);
 
         match &attribute.kind {
-            AttributeKind::Empty => self.html(&format!(" {name}")),
+            AttributeKind::Empty => return self.html(&open),
             AttributeKind::Toggle(condition) => {
-                self.conditional(Some(condition), |g| g.html(&format!(" {name}")));
+                return self.conditional(Some(condition), |g| g.html(&open));
             }
-            AttributeKind::Value(value) => {
-                self.html(&open);
-                self.value(value);
-                self.html("\"");
-            }
-            AttributeKind::Concat(parts) => {
-                self.html(&open);
-                self.scoped(parts, Context::Attribute);
-                self.html("\"");
-            }
-            AttributeKind::Optional(option) => {
-                let mut inner = self.nested();
-                inner.html(&open);
-                let value = quote!(__gaud_value);
-                inner.splice(
-                    &value,
-                    option.span(),
-                    Context::Attribute,
-                    Pass::Borrowed,
-                    true,
-                );
-                inner.html("\"");
-                let inner = inner.finish();
-                self.code(quote! {
-                    if let ::core::option::Option::Some(__gaud_value) = #option { #inner }
-                });
-            }
+            _ => open.push_str("=\""),
         }
+        if let AttributeKind::Optional(option) = &attribute.kind {
+            let mut inner = self.nested();
+            inner.html(&open);
+            let mut value = Code::default();
+            value.src(Span::call_site(), "&__gaud_value");
+            let value = Group::new(Delimiter::Parenthesis, value.stream());
+            inner.render(option.span(), Context::Attribute, value);
+            inner.html("\"");
+            self.flush();
+            self.src("if let ::core::option::Option::Some(__gaud_value) =");
+            self.parenthesized(option);
+            self.braces(inner);
+            return;
+        }
+        self.html(&open);
+        match &attribute.kind {
+            AttributeKind::Value(value) => self.value(value),
+            AttributeKind::Concat(parts) => self.scoped(parts, Context::Attribute),
+            _ => {}
+        }
+        self.html("\"");
     }
 
     /// Runs `f` to generate code that only runs if `condition` holds, or
     /// always when there's none.
-    fn conditional(&mut self, condition: Option<&syn::Expr>, f: impl FnOnce(&mut Generator<'a>)) {
+    fn conditional(&mut self, condition: Option<&Group>, f: impl FnOnce(&mut Generator<'a>)) {
         let Some(condition) = condition else {
             return f(self);
         };
         let mut inner = self.nested();
         f(&mut inner);
-        let inner = inner.finish();
-        self.code(quote!(if #condition { #inner }));
+        self.flush();
+        self.src("if");
+        self.parenthesized(condition);
+        self.braces(inner);
     }
 
-    fn if_(&self, conditional: &If, context: Context) -> TokenStream {
-        let If {
-            cond,
-            then,
-            otherwise,
-        } = conditional;
-        let then = self.block(&then.0, context);
-        let otherwise = match otherwise {
-            None => None,
+    /// Adds the expression in `group` in parentheses, so that all of it stays
+    /// together.
+    fn parenthesized(&mut self, group: &Group) {
+        self.code
+            .push(Group::new(Delimiter::Parenthesis, group.stream()));
+    }
+
+    fn if_(&mut self, conditional: &If, context: Context) {
+        self.src("if");
+        self.code.copy(&conditional.cond);
+        self.block(&conditional.then, context);
+        match &conditional.otherwise {
+            None => {}
             Some(Else::If(next)) => {
-                let next = self.if_(next, context);
-                Some(quote!(else #next))
+                self.src("else");
+                self.if_(next, context);
             }
             Some(Else::Block(body)) => {
-                let body = self.block(&body.0, context);
-                Some(quote!(else { #body }))
+                self.src("else");
+                self.block(body, context);
             }
-        };
-        quote!(if #cond { #then } #otherwise)
+        }
     }
 }
 
-/// Whether evaluating `expr` can leave the function it's in. A macro counts
-/// as we can't see what it expands to.
-fn leaves(expr: &syn::Expr) -> bool {
-    struct Leaves(bool);
+/// Returns the name of one of the functions that `#[component]` adds next to
+/// `component`.
+pub fn hidden(what: &str, component: &Ident) -> Ident {
+    let name = component.to_string();
+    let name = name.strip_prefix("r#").unwrap_or(&name);
+    Ident::new(&format!("__gaud_{what}_{name}"), component.span())
+}
 
-    impl<'ast> Visit<'ast> for Leaves {
-        fn visit_expr(&mut self, expr: &'ast syn::Expr) {
-            use syn::Expr::*;
-            match expr {
-                Try(_) | Return(_) | Break(_) | Continue(_) | Await(_) | Yield(_) | Macro(_) => {
-                    self.0 = true;
+/// Whether evaluating what's in `group` can leave the function it's in. A
+/// macro counts as we can't see what it expands to.
+fn leaves(group: &Group) -> bool {
+    let mut input = Input::of(group);
+    let mut after_name = false;
+    while let Some(token) = input.next() {
+        let mut is_name = false;
+        match &token {
+            TokenTree::Group(group) if leaves(group) => return true,
+            TokenTree::Punct(punct) => match punct.as_char() {
+                '?' => return true,
+                '!' if after_name && matches!(input.rest().first(), Some(TokenTree::Group(_))) => {
+                    return true;
                 }
-                _ => visit::visit_expr(self, expr),
+                _ => {}
+            },
+            TokenTree::Ident(name) => {
+                is_name = true;
+                let leaves = ["return", "break", "continue", "await", "yield"];
+                if leaves.contains(&&*name.to_string()) {
+                    return true;
+                }
             }
+            _ => {}
         }
-
-        fn visit_macro(&mut self, _: &'ast syn::Macro) {
-            self.0 = true;
-        }
+        after_name = is_name;
     }
-
-    let mut leaves = Leaves(false);
-    leaves.visit_expr(expr);
-    leaves.0
+    false
 }

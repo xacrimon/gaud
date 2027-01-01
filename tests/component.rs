@@ -663,3 +663,39 @@ fn a_component_with_only_a_block_needs_no_parentheses() {
     let page = html!(cx, @list { li { "a" } } @list {});
     assert_eq!(page.render(), "<ul><li>a</li></ul><ul></ul>");
 }
+
+#[test]
+fn a_template_can_reuse_the_name_of_the_context() {
+    #[component]
+    fn item(cx: &Scope, n: u32) -> Html {
+        html!(cx, li { (n) })
+    }
+
+    #[component]
+    fn list(cx: &Scope) -> Html {
+        html!(cx, @for cx in 1..3 { @item(cx) } @let cx = "end"; (cx))
+    }
+
+    let cx = &Scope::new();
+    assert_eq!(html!(cx, @list()).render(), "<li>1</li><li>2</li>end");
+}
+
+#[test]
+fn generic_parameters_are_kept() {
+    #[component]
+    fn cell<'a, 'b: 'a, T: Display + Send + Sync, const N: usize>(
+        cx: &Scope,
+        value: &'a T,
+        name: &'b str,
+        ns: [u8; N],
+    ) -> Html
+    where
+        [u8; N]: Default,
+    {
+        html!(cx, (value)(name)(N)(ns.len()))
+    }
+
+    let cx = &Scope::new();
+    let page = html!(cx, @cell(&1.5, "a", [0; 3]));
+    assert_eq!(page.render(), "1.5a33");
+}

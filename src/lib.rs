@@ -244,6 +244,23 @@ pub mod __private {
         }
     }
 
+    #[inline]
+    pub fn hand<T: Hand<C> + ?Sized, C: ?Sized>(cx: &T) -> &C {
+        cx.hand()
+    }
+
+    /// Returns the scope of what a template was given, which is one or a
+    /// context with one in it.
+    #[inline]
+    pub fn scope<T: Hand<Scope> + ?Sized>(cx: &T) -> &Scope {
+        cx.hand()
+    }
+
+    /// The closure that renders a template.
+    pub trait Template: Fn(&mut Buffer) + Send + Sync {}
+
+    impl<F: Fn(&mut Buffer) + Send + Sync> Template for F {}
+
     /// What the `{ }` after a component can be passed as, which is its last
     /// parameter.
     #[diagnostic::on_unimplemented(
@@ -282,10 +299,14 @@ pub mod __private {
         }
     }
 
-    /// The traits that a template calls methods through, which it imports
-    /// all of.
+    /// What the code for a template uses, which it imports all of. That's
+    /// shorter than writing paths out, and every token takes time to compile.
     pub mod via {
-        pub use super::{ViaDisplay, ViaRender, ViaText, ViaTextDisplay, ViaValue};
+        // These are hidden so that errors call the types by their normal names.
+        #[doc(hidden)]
+        pub use super::{Attr as __GaudAttr, Node as __GaudNode, hand as __gaud_hand};
+        pub use super::{ViaDisplay, ViaDisplayPiece, ViaText, ViaTextDisplay, ViaTextPiece};
+        pub use super::{ViaRender, ViaValue};
     }
 
     // The traits of each group share their method names, which the macro
