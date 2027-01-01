@@ -39,7 +39,7 @@ The `bench` directory has the 77 pages of a real application, a killboard, writt
 
 | | render | `cargo check` | debug build | release build | code size |
 |---|---|---|---|---|---|
-| gaud | 1.37 ms | 0.40 s | 0.67 s | 1.12 s | 179 kB |
+| gaud | 0.97 ms | 0.40 s | 0.67 s | 1.12 s | 174 kB |
 | hypertext 0.12.1 | 2.08 ms | 0.62 s | 1.05 s | 1.66 s | 518 kB |
 | maud 0.28.0, `html_lazy!` | 3.00 ms | 0.48 s | 0.86 s | 1.89 s | 220 kB |
 | maud 0.28.0, `html!` | 4.85 ms | 0.33 s | 0.56 s | 0.92 s | 208 kB |
