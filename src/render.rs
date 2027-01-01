@@ -10,6 +10,11 @@ use core::fmt;
 ///
 /// Types that implement `Display` can be used in templates without
 /// implementing this, they're written out escaped.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` can't be put into a template",
+    label = "this is neither `Render` nor `Display`",
+    note = "a template takes what implements `Render`, and writes out anything else that implements `Display` escaped"
+)]
 pub trait Render {
     /// Appends this value to `buf`.
     fn render_to(&self, buf: &mut Buffer);
@@ -87,6 +92,11 @@ pub type Node<'a> = &'a (dyn Render + Sync + 'a);
 ///
 /// Attribute values have to implement this (or `Display`), which is what
 /// keeps an [`Html`](crate::Html) from ending up inside one.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` can't be put into an attribute value",
+    label = "this is neither `Text` nor `Display`",
+    note = "an attribute value takes text, which is what implements `Text` or `Display`, and never markup like an `Html`"
+)]
 pub trait Text: Render {}
 
 /// An integer with zeros in front of it until it's as many characters as
@@ -134,11 +144,16 @@ impl<T: Into<f64> + Copy> Render for Fixed<T> {
 impl<T: Into<f64> + Copy> Text for Fixed<T> {}
 
 /// The integers that [`Padded`] takes, which are the ones of up to 64 bits.
-pub trait Integer: Copy {
+///
+/// It can't be implemented for other types.
+pub trait Integer: Copy + Sealed {
     /// Returns whether this is negative, and how far from zero it is.
     #[doc(hidden)]
     fn __gaud_split(self) -> (bool, u64);
 }
+
+/// Keeps [`Integer`] to the types that it's implemented for here.
+pub trait Sealed {}
 
 /// Text that's put together when it's rendered, which is what a component
 /// takes to be handed a [`text!`](crate::text).
@@ -306,6 +321,8 @@ macro_rules! via_int {
                 buf.$push_after(html, *self as $wide);
             }
         }
+
+        impl Sealed for $ty {}
 
         impl Integer for $ty {
             #[inline]

@@ -38,6 +38,8 @@ struct Component {
     /// The parameters in the `<>`, which start with the lifetime of the scope.
     generics: Tokens,
     receiver: Option<Receiver>,
+    /// Whether the receiver is a `mut self`.
+    is_mut_self: bool,
     context: Ident,
     context_type: Tokens,
     params: Vec<Param>,
@@ -147,7 +149,7 @@ impl Component {
         };
 
         let mut inputs = Input::of(&inputs);
-        let receiver = receiver(&mut inputs)?;
+        let (receiver, is_mut_self) = receiver(&mut inputs)?;
         let context_message =
             "the first parameter of a component is its context, like `cx: &Scope`";
         let context_at = inputs.span();
@@ -175,10 +177,17 @@ impl Component {
                 };
                 return Err(Error::new(start, message));
             };
+            let mut ty = elided(ty, at);
+            // What an `impl Trait` stands for ends up in the `Html` as well.
+            if ty.first().is_some_and(|token| is_ident(token, "impl")) {
+                let mut bound = Code::default();
+                bound.src(at, "+ 'cx");
+                ty.extend(bound);
+            }
             params.push(Param {
                 pattern,
                 name: Ident::new(&format!("__gaud_arg{}", params.len()), at),
-                ty: elided(ty, at),
+                ty,
             });
         }
 
@@ -191,6 +200,7 @@ impl Component {
             name,
             generics,
             receiver,
+            is_mut_self,
             context,
             context_type,
             params,
@@ -242,6 +252,10 @@ impl Component {
         code.copy(&self.generics);
         code.parens(at, |code| {
             match self.receiver {
+                // Only the function with the user's code in it changes it.
+                Some(Receiver::Value) if self.is_mut_self && params.is_written() => {
+                    code.src(at, "mut self,");
+                }
                 Some(Receiver::Value) => code.src(at, "self,"),
                 Some(Receiver::Reference) => code.src(at, "&'cx self,"),
                 None => {}
@@ -604,6 +618,10 @@ impl<'a> Params<'a> {
             Params::Written(params) | Params::Passed(params) => params,
         }
     }
+
+    fn is_written(self) -> bool {
+        matches!(self, Params::Written(_))
+    }
 }
 
 /// Takes what comes before the next `,` and the `,` itself.
@@ -656,18 +674,22 @@ fn generics(input: &mut Input, at: Span) -> Result<Tokens> {
     Ok(code.into_iter().collect())
 }
 
-/// Takes the `self` of a method.
-fn receiver(inputs: &mut Input) -> Result<Option<Receiver>> {
+/// Takes the `self` of a method, and returns whether it's a `mut self` next
+/// to what kind it is.
+fn receiver(inputs: &mut Input) -> Result<(Option<Receiver>, bool)> {
     let len = len_until(inputs.rest(), |token| is_punct(token, ','));
     let span = inputs.span();
     let first = &inputs.rest()[..len];
     if !first.iter().any(|token| is_ident(token, "self")) {
-        return Ok(None);
+        return Ok((None, false));
     }
-    let receiver = match first {
-        [_] => Receiver::Value,
-        [and, _] if is_punct(and, '&') => Receiver::Reference,
-        [and, quote, _, _] if is_punct(and, '&') && is_punct(quote, '\'') => Receiver::Reference,
+    let (receiver, is_mut) = match first {
+        [_] => (Receiver::Value, false),
+        [mutable, _] if is_ident(mutable, "mut") => (Receiver::Value, true),
+        [and, _] if is_punct(and, '&') => (Receiver::Reference, false),
+        [and, quote, _, _] if is_punct(and, '&') && is_punct(quote, '\'') => {
+            (Receiver::Reference, false)
+        }
         _ => {
             return Err(Error::new(
                 span,
@@ -676,7 +698,7 @@ fn receiver(inputs: &mut Input) -> Result<Option<Receiver>> {
         }
     };
     until_comma(inputs);
-    Ok(Some(receiver))
+    Ok((Some(receiver), is_mut))
 }
 
 /// Takes a parameter, and returns `None` if it has no type.

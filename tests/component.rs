@@ -699,3 +699,49 @@ fn generic_parameters_are_kept() {
     let page = html!(cx, @cell(&1.5, "a", [0; 3]));
     assert_eq!(page.render(), "1.5a33");
 }
+
+#[test]
+fn a_method_can_change_the_self_it_takes() {
+    struct Title(String);
+
+    impl Title {
+        #[component]
+        fn shout(mut self, cx: &Scope) -> Html {
+            self.0.push('!');
+            html!(cx, h1 { (self.0) })
+        }
+    }
+
+    let cx = &Scope::new();
+    let page = html!(cx, @let title = Title("Hi".to_owned()); @title.shout());
+    assert_eq!(page.render(), "<h1>Hi!</h1>");
+    assert_eq!(Title("Hi".to_owned()).shout(cx).render(), "<h1>Hi!</h1>");
+}
+
+#[test]
+fn parameters_can_be_patterns_and_impl_traits() {
+    #[component]
+    fn sum(
+        cx: &Scope,
+        mut label: String,
+        _: u32,
+        (a, b): (u32, u32),
+        add: impl Fn(u32, u32) -> u32 + Send + Sync,
+    ) -> Html {
+        label.push(':');
+        html!(cx, (label) " " (add(a, b)))
+    }
+
+    #[component]
+    fn named(cx: &Scope, name: std::borrow::Cow<'cx, str>) -> Html {
+        html!(cx, b { (name) })
+    }
+
+    let cx = &Scope::new();
+    let offset = 10;
+    let page = html!(cx,
+        @sum("sum".to_owned(), 0, (1, 2), |a, b| a + b + offset)
+        @named("Lyra".into())
+    );
+    assert_eq!(page.render(), "sum: 13<b>Lyra</b>");
+}

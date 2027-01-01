@@ -1,5 +1,5 @@
-//! The macros behind `gaud`. A template is parsed into the types in [`ast`]
-//! and then turned into code by [`generate`].
+//! The macros behind `gaud`. A template is parsed into the types in `ast`
+//! and then turned into code by `generate`.
 
 mod ast;
 mod component;

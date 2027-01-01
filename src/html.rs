@@ -43,7 +43,7 @@ pub(crate) struct Header {
     pub(crate) drop: Option<DropFn>,
 }
 
-/// A closure with a [`Header`] in front of it.
+/// A closure with a `Header` in front of it.
 #[repr(C)]
 pub struct Record<F> {
     header: Header,
@@ -112,7 +112,7 @@ pub(crate) unsafe fn drop_closure<F>(header: NonNull<Header>) {
     unsafe { ptr::drop_in_place(&raw mut (*(header.as_ptr() as *mut Record<F>)).closure) }
 }
 
-/// A string of HTML with a [`Header`] in front of it.
+/// A string of HTML with a `Header` in front of it.
 #[repr(C)]
 pub struct Static {
     header: Header,

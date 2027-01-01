@@ -92,6 +92,13 @@ pub use constant::Escaped;
 /// `Mutex<&str>` in it. That has to be named in a component that takes an
 /// `Html` as well, like `fn log<'l>(cx: &Scope, log: &Log<'l>, body: &Html)`.
 ///
+/// The scope's lifetime is called `'cx`, for a type that has to be written
+/// with it, like a `Cow<'cx, str>`.
+///
+/// The macro only sees the names of types. A type of the application's that's
+/// called `Html`, `Node` or `LazyText` is taken for the one here and given a
+/// lifetime, so it has to go by another name in the parameters of a component.
+///
 /// Using `@name(..)` on a function that isn't a component gives an error
 /// about there being no `__gaud_component_name`. If it's
 /// `__gaud_takes_a_block_name` that's missing, the component doesn't take the
@@ -116,6 +123,139 @@ pub use gaud_macros::component;
 pub use gaud_macros::escaped;
 /// Builds an [`Html`] from a template, as `html!(scope, ..)`.
 ///
+/// The scope is a [`Scope`] or a [`Context`] with one in it, which keeps what
+/// the template captures. A template with nothing dynamic in it is a constant
+/// and needs none, as in `html!(p { "Hi" })`.
+///
+/// # Elements and text
+///
+/// An element is its name, then its attributes and then its children in
+/// `{ }`. A void element like `br` has no children and ends in a `;`. Text is
+/// a string literal, and it's escaped.
+///
+/// ```
+/// # use gaud::html;
+/// let page = html!(
+///     article {
+///         h1 { "Ponies & friends" }
+///         img src="lyra.png" alt="Lyra";
+///         pony-card {}
+///     }
+/// );
+/// assert_eq!(
+///     page.render(),
+///     "<article><h1>Ponies &amp; friends</h1><img src=\"lyra.png\" alt=\"Lyra\">\
+///      <pony-card></pony-card></article>",
+/// );
+/// ```
+///
+/// The name has to be an element of HTML, SVG or MathML, or have a `-` in it
+/// like a custom element does, so a misspelled one is an error.
+///
+/// # Splices
+///
+/// `(expr)` puts in the value of an expression. That can be anything that
+/// implements [`Render`], and anything else that implements `Display` is
+/// written out escaped. An `Html` is put in as the markup it is, and so is a
+/// string that's wrapped in [`Raw`].
+///
+/// ```
+/// # use gaud::{Raw, Scope, html};
+/// let cx = &Scope::new();
+/// let (name, age) = ("<Lyra>", 7);
+/// let badge = html!(cx, b { (age) });
+/// let page = html!(cx, p { (name) " is " (badge) (Raw("<hr>")) });
+/// assert_eq!(page.render(), "<p>&lt;Lyra&gt; is <b>7</b><hr></p>");
+/// ```
+///
+/// # Attributes
+///
+/// The value of an attribute is a string literal, an integer or a splice. A
+/// `{ }` puts several of those after each other. Only text can be spliced into
+/// one, which is what implements [`Text`] or `Display`, so an `Html` can't end
+/// up in an attribute.
+///
+/// An attribute with a `[condition]` after its name is only there if that
+/// holds, and one that's given an `Option` as `name=[option]` is left out for
+/// a `None`.
+///
+/// ```
+/// # use gaud::{Scope, html};
+/// let cx = &Scope::new();
+/// let (id, done, title) = (7, true, None::<&str>);
+/// let page = html!(cx,
+///     input type="checkbox" name={ "task-" (id) } tabindex=1 checked[done] title=[title] required;
+/// );
+/// assert_eq!(
+///     page.render(),
+///     "<input type=\"checkbox\" name=\"task-7\" tabindex=\"1\" checked required>",
+/// );
+/// ```
+///
+/// A name can have `-` and `:` in it and start with `@` or `:`, as in
+/// `hx-on:click` and `@click`. Any other name is written as a string literal,
+/// like `"x-on:keyup.enter"="save()"`.
+///
+/// # Classes and ids
+///
+/// `.name` adds a class and `#name` sets the id, and they come right after the
+/// name of the element. A `div` can be left out in front of them. Both also
+/// take a string literal or a splice, and a class can have a `[condition]`.
+///
+/// ```
+/// # use gaud::{Scope, html};
+/// let cx = &Scope::new();
+/// let (kind, active) = ("pony", true);
+/// let page = html!(cx, .card.(kind).active[active].-mt-2 #main { "Lyra" });
+/// assert_eq!(
+///     page.render(),
+///     "<div class=\"card pony active -mt-2\" id=\"main\">Lyra</div>",
+/// );
+/// ```
+///
+/// # Control flow
+///
+/// `@if`, `@for`, `@while` and `@match` are the same as in Rust, with a
+/// template as what's in their blocks. An `@else` comes right after the block
+/// of an `@if`. `@let` binds a value for the rest of the block it's in. They
+/// can all be used in the `{ }` of an attribute value as well.
+///
+/// ```
+/// # use gaud::{Scope, html};
+/// let cx = &Scope::new();
+/// let ponies = [("Lyra", Some(7)), ("Bon Bon", None)];
+/// let page = html!(cx,
+///     @if ponies.is_empty() {
+///         p { "Nobody's here." }
+///     } @else {
+///         ul {
+///             @for (name, age) in ponies {
+///                 @let shown = name.to_uppercase();
+///                 li {
+///                     (shown)
+///                     @match age {
+///                         Some(age) if age < 10 => " (young)",
+///                         Some(_) => {}
+///                         None => small { " (unknown)" }
+///                     }
+///                 }
+///             }
+///         }
+///     }
+/// );
+/// assert_eq!(
+///     page.render(),
+///     "<ul><li>LYRA (young)</li><li>BON BON<small> (unknown)</small></li></ul>",
+/// );
+/// ```
+///
+/// # Components
+///
+/// `@name(..)` renders a function that has [`#[component]`](component) on it,
+/// and a `{ }` after it is passed as its last argument.
+///
+/// # Constants
+///
 /// An [`Escaped`] constant is put in with `<NAME>` where a `(name)` could be,
 /// and ends up as part of the markup around it when the template is compiled:
 ///
@@ -127,6 +267,25 @@ pub use gaud_macros::escaped;
 /// ```
 pub use gaud_macros::html;
 /// Renders a template into a [`Buffer`], as `html_to!(buf, ..)`.
+///
+/// Nothing is kept for later, so this takes no scope and what's spliced in is
+/// run right where the macro is. It's what a [`Render`] is implemented with:
+///
+/// ```
+/// use gaud::{Buffer, Render, RenderExt, html_to};
+///
+/// struct Price(u32);
+///
+/// impl Render for Price {
+///     fn render_to(&self, buf: &mut Buffer) {
+///         html_to!(buf, span.price { (self.0) " ISK" });
+///     }
+/// }
+///
+/// assert_eq!(Price(5).render(), "<span class=\"price\">5 ISK</span>");
+/// ```
+///
+/// A component can't be used in it, as there's no context to hand to one.
 pub use gaud_macros::html_to;
 /// Puts text together when it's rendered, from what could be in an
 /// attribute value: `text!("/user/" (id))`.
@@ -218,6 +377,8 @@ pub mod __private {
     use crate::{Buffer, Context, Html, Render, Scope, Text};
     use alloc::string::String;
     use core::fmt::Display;
+    use core::marker::PhantomData;
+    use core::ops::Deref;
 
     /// Gets from the context that a template has to the one a component
     /// takes, which is the same one or the scope in it.
@@ -306,7 +467,7 @@ pub mod __private {
         #[doc(hidden)]
         pub use super::{Attr as __GaudAttr, Node as __GaudNode, hand as __gaud_hand};
         pub use super::{ViaDisplay, ViaDisplayPiece, ViaText, ViaTextDisplay, ViaTextPiece};
-        pub use super::{ViaRender, ViaValue};
+        pub use super::{ViaNothing, ViaNothingText, ViaRender, ViaValue};
     }
 
     // The traits of each group share their method names, which the macro
@@ -381,7 +542,63 @@ pub mod __private {
         }
     }
 
+    // What a `Node` derefs to, which method lookup only gets to once none of
+    // the traits above fit. Its methods can't be called either, but they ask
+    // for `Render`, so that's what the error is about and not our traits.
+    pub struct Unrendered<T>(PhantomData<T>);
+
+    impl<T> Deref for Node<T> {
+        type Target = Unrendered<T>;
+
+        fn deref(&self) -> &Unrendered<T> {
+            &Unrendered(PhantomData)
+        }
+    }
+
+    pub trait ViaNothing<T> {
+        fn __gaud_node(&self, _: &mut Buffer)
+        where
+            T: Render,
+        {
+        }
+
+        fn __gaud_node_after(&self, _: &mut Buffer, _: &str)
+        where
+            T: Render,
+        {
+        }
+    }
+
+    impl<T> ViaNothing<T> for Unrendered<T> {}
+
     pub struct Attr<T>(pub T);
+
+    // This does for an `Attr` what `Unrendered` does for a `Node`.
+    pub struct Untexted<T>(PhantomData<T>);
+
+    impl<T> Deref for Attr<T> {
+        type Target = Untexted<T>;
+
+        fn deref(&self) -> &Untexted<T> {
+            &Untexted(PhantomData)
+        }
+    }
+
+    pub trait ViaNothingText<T> {
+        fn __gaud_attr(&self, _: &mut Buffer)
+        where
+            T: Text,
+        {
+        }
+
+        fn __gaud_attr_after(&self, _: &mut Buffer, _: &str)
+        where
+            T: Text,
+        {
+        }
+    }
+
+    impl<T> ViaNothingText<T> for Untexted<T> {}
 
     pub trait ViaText {
         fn __gaud_attr(&self, buf: &mut Buffer);

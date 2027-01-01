@@ -8,7 +8,7 @@ use core::slice;
 ///
 /// Text pushed into it is escaped, unless it goes through
 /// [`push_unescaped`](Buffer::push_unescaped).
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Buffer {
     out: String,
 }
@@ -412,6 +412,20 @@ unsafe fn append(out: &mut Vec<u8>, src: *const u8, len: usize) {
     }
 }
 
+impl From<String> for Buffer {
+    fn from(out: String) -> Self {
+        Buffer::from_string(out)
+    }
+}
+
+impl From<Buffer> for String {
+    fn from(buf: Buffer) -> Self {
+        buf.into_string()
+    }
+}
+
+/// Writes text that's escaped like everything else, so a `write!` can't be
+/// used to put markup in.
 impl fmt::Write for Buffer {
     fn write_str(&mut self, s: &str) -> fmt::Result {
         self.escape(s);

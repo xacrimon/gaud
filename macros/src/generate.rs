@@ -15,10 +15,11 @@ pub fn html(fragment: &Fragment) -> Result<Code> {
             return Ok(code);
         };
         // The scope is still used, so that it isn't an unused variable in a
-        // function that happens to have nothing dynamic in it.
+        // function that happens to have nothing dynamic in it, and so that
+        // it's checked to be one before the template gets something dynamic.
         code.braces(at, |code| {
-            code.src(at, "let _ = &");
-            code.copy(scope);
+            code.src(at, "let _ = ::gaud::__private::scope");
+            code.parens(at, |code| code.copy(scope));
             code.src(at, ";");
             static_expr(code, &generator.tail);
         });
@@ -291,8 +292,9 @@ pub fn render(fragment: &Fragment, block: Option<&str>) -> Result<Rendered> {
             before
         }
         Some(_) => return render(fragment, None),
-        None if generator.code.is_empty() && fragment.scope.is_none() => generator.finish(),
-        None if fragment.scope.is_none() => return Err(no_scope()),
+        None if !generator.code.is_empty() && fragment.scope.is_none() => {
+            return Err(no_scope());
+        }
         None => generator.finish(),
     };
     let uses_scope = first_call(&fragment.nodes).is_some();

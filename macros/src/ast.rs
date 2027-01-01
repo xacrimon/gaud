@@ -526,8 +526,15 @@ impl Element {
         // next class without a `.` in front of it.
         let mut dot_taken = false;
 
+        let is_set = |attributes: &[Attribute], name: &str| {
+            attributes.iter().any(|attribute| attribute.name == name)
+        };
         let children = loop {
+            let span = input.span();
             if dot_taken || input.eat('.') {
+                if is_set(&attributes, "class") {
+                    return Err(Error::new(span, "`class` is already set as an attribute"));
+                }
                 let value;
                 (value, dot_taken) = shorthand(input)?;
                 let toggle = bracketed_expr(input)?;
@@ -536,12 +543,14 @@ impl Element {
             }
             match input.peek() {
                 Some(TokenTree::Punct(punct)) if punct.as_char() == '#' => {
-                    let hash = punct.span();
                     input.next();
+                    if is_set(&attributes, "id") {
+                        return Err(Error::new(span, "`id` is already set as an attribute"));
+                    }
                     let value;
                     (value, dot_taken) = shorthand(input)?;
                     if id.replace(value).is_some() {
-                        return Err(Error::new(hash, "an element can only have one id"));
+                        return Err(Error::new(span, "an element can only have one id"));
                     }
                 }
                 Some(TokenTree::Punct(punct)) if punct.as_char() == ';' => {
@@ -553,17 +562,20 @@ impl Element {
                 }
                 None => return Err(input.error("expected `{` or `;` to end the element")),
                 Some(_) => {
-                    let span = input.span();
                     let attribute = Attribute::parse(input)?;
-                    let taken = match attribute.name.as_str() {
+                    let name = &attribute.name;
+                    let by_shorthand = match name.as_str() {
                         "class" => !classes.is_empty(),
                         "id" => id.is_some(),
                         _ => false,
                     };
-                    if taken {
-                        let message =
-                            format!("`{}` is already set by the shorthand", attribute.name);
+                    if by_shorthand {
+                        let message = format!("`{name}` is already set by the shorthand");
                         return Err(Error::new(span, message));
+                    }
+                    // A browser would drop all but the first of them.
+                    if is_set(&attributes, name) {
+                        return Err(Error::new(span, format!("`{name}` is set twice")));
                     }
                     attributes.push(attribute);
                 }

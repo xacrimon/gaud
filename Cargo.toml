@@ -8,6 +8,9 @@ edition = "2024"
 license = "MIT"
 description = "Lazy HTML templates that stay cheap to compile."
 repository = "https://github.com/xacrimon/gaud"
+readme = "README.md"
+keywords = ["html", "template", "macro"]
+categories = ["template-engine", "no-std"]
 
 [dependencies]
 gaud_macros = { path = "macros", version = "0.0.0" }

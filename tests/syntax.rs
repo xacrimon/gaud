@@ -463,3 +463,10 @@ fn text_with_move_can_be_returned() {
          <a href=\"/user/7?tab=a&amp;b\">Lyra</a>",
     );
 }
+
+#[test]
+fn a_buffer_converts_to_and_from_a_string() {
+    let mut buf = gaud::Buffer::from(String::from("<p>"));
+    buf.push_text("a < b");
+    assert_eq!(String::from(buf), "<p>a &lt; b");
+}
