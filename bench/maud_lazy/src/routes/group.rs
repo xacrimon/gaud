@@ -20,7 +20,7 @@ pub fn show(app: &App, found: &Group) -> impl ToHtml {
                 &activity.stats,
                 Sides::Both,
                 components::facts(components::fact("Types", html_lazy! {
-                    span class="font-mono" { (found.types) }
+                    span.font-mono { (found.types) }
                 })),
             ))
             (feed::render(KillEntity::Group, id, activity.show, &activity.feed, &activity.around))

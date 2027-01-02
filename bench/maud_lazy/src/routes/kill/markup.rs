@@ -23,10 +23,10 @@ pub fn render(killmail: &Killmail) -> impl ToHtml {
     let fitted = fitting::on_wheel(&killmail.items);
 
     html_lazy! {
-        div class="grid items-start lg:grid-cols-[minmax(0,1fr)_28rem]" {
-            div class="min-w-0 border-line lg:border-r" {
-                section class="flex flex-wrap border-b border-line" {
-                    div class="max-w-full p-4" {
+        div.grid.items-start."lg:grid-cols-[minmax(0,1fr)_28rem]" {
+            div.min-w-0.border-line.lg:border-r {
+                section.flex.flex-wrap.border-b.border-line {
+                    div.max-w-full.p-4 {
                         (fitting::wheel(killmail.hull, &killmail.ship.name, &fitted, killmail.slots))
                     }
                     (victim(killmail))
@@ -42,13 +42,13 @@ fn victim(killmail: &Killmail) -> impl ToHtml {
     let victim = &killmail.victim;
 
     html_lazy! {
-        div class="flex min-w-0 flex-[1_1_20rem] flex-col border-line md:border-l" {
-            div class="flex gap-3.5 border-b border-line p-4" {
+        div.flex.min-w-0 ."flex-[1_1_20rem]".flex-col.border-line.md:border-l {
+            div.flex."gap-3.5".border-b.border-line.p-4 {
                 // Structures, starbases and customs offices have no pilot.
                 (components::party_icon(victim.character.as_ref(), Some(&killmail.ship), ICON_HERO))
-                div class="flex min-w-0 flex-col gap-1.5" {
-                    div class="font-mono text-xs text-ink-muted" { "kill " (killmail.id) }
-                    h1 class="truncate text-[22px] font-semibold" {
+                div.flex.min-w-0.flex-col."gap-1.5" {
+                    div.font-mono.text-xs.text-ink-muted { "kill " (killmail.id) }
+                    h1.truncate."text-[22px]".font-semibold {
                         (components::party_name(
                             victim.character.as_ref(),
                             Some(&killmail.ship),
@@ -76,9 +76,9 @@ fn victim(killmail: &Killmail) -> impl ToHtml {
                 }
             }
             dl { (details(killmail)) }
-            div class="mt-auto" {
+            div.mt-auto {
                 @if let Some(worth) = &killmail.worth {
-                    div class="flex border-t border-line" {
+                    div.flex.border-t.border-line {
                         (value("Total", worth.dropped + worth.destroyed, "text-accent"))
                         (value("Destroyed", worth.destroyed, "text-loss"))
                         (value("Dropped", worth.dropped, "text-kill"))
@@ -97,7 +97,7 @@ fn details(killmail: &Killmail) -> impl ToHtml {
         @if let Some(location) = &killmail.location {
             (components::detail("Location", html_lazy! {
                 (location.name)
-                span class="font-mono text-xs text-ink-muted" { " " (Distance(location.distance)) }
+                span.font-mono.text-xs.text-ink-muted { " " (Distance(location.distance)) }
             }))
         }
         (components::detail("Time", mono(Timestamp(killmail.time))))
@@ -112,16 +112,16 @@ fn details(killmail: &Killmail) -> impl ToHtml {
 fn ship(killmail: &Killmail) -> impl ToHtml {
     html_lazy! {
         @if let Some(href) = &killmail.ship_href {
-            (components::entity_link(format_args!("{href}"), &killmail.ship.name))
+            (components::entity_link(href, &killmail.ship.name))
         } @else {
             (killmail.ship.name)
         }
         @if let Some(group) = &killmail.ship_group {
             " "
             @if let Some(href) = &killmail.ship_group_href {
-                a class="text-ink-muted hover:text-accent" href=(href) { (group) }
+                a.text-ink-muted.hover:text-accent href=(href) { (group) }
             } @else {
-                span class="text-ink-muted" { (group) }
+                span.text-ink-muted { (group) }
             }
         }
     }
@@ -140,12 +140,12 @@ impl ToHtml for ItemRow<'_> {
 
         output.push(html_lazy! {
             div.(ITEM_GRID).border-b.border-line-soft."h-[30px]"[loaded]."h-[38px]"[!loaded] {
-                div class="flex justify-center" {
+                div.flex.justify-center {
                     (components::icon(Icon::art(item.type_id, item.art), px))
                 }
                 span.truncate.text-ink[loaded].text-ink-strong[!loaded] { (item.name) }
                 // The quantity is hidden if it's 1, or 0, which is what loaded charges have.
-                span class="text-right font-mono text-xs" {
+                span.text-right.font-mono.text-xs {
                     @if item.quantity > 1 { "x" (Number(item.quantity)) }
                 }
                 @if item.dropped {
@@ -154,12 +154,12 @@ impl ToHtml for ItemRow<'_> {
                     span.(TAG).text-loss { "destroyed" }
                 }
                 // A value of zero is hidden. It means the item has no price or isn't counted.
-                span class="text-right font-mono text-ink-strong" {
+                span.text-right.font-mono.text-ink-strong {
                     @if let Some(value) = item.value.filter(|value| *value > 0.0) { (Isk(value)) }
                 }
             }
             @if !item.contents.is_empty() {
-                ul class="ml-8 border-l border-line" {
+                ul.ml-8.border-l.border-line {
                     @for content in &item.contents {
                         li { (ItemRow(content)) }
                     }
@@ -171,7 +171,7 @@ impl ToHtml for ItemRow<'_> {
 
 fn mono(value: impl ToHtml) -> impl ToHtml {
     html_lazy! {
-        span class="font-mono" { (value) }
+        span.font-mono { (value) }
     }
 }
 
@@ -183,18 +183,18 @@ fn actions(killmail: &Killmail) -> impl ToHtml {
     };
 
     html_lazy! {
-        div class="flex flex-wrap gap-1 border-t border-line px-4 py-2" {
+        div.flex.flex-wrap.gap-1.border-t.border-line.px-4.py-2 {
             // The script copies `data-copy` on click.
-            button class=(ACTION)
+            button.(ACTION)
                 type="button"
                 data-copy=(eft::export(ship, pilot, &killmail.items, killmail.slots)) {
                 "copy EFT"
             }
-            a class=(ACTION)
+            a.(ACTION)
                 href={ "https://esi.evetech.net/killmails/" (killmail.id) "/" (killmail.hash) "/" } {
                 "ESI json"
             }
-            a class=(ACTION)
+            a.(ACTION)
                 href={
                     "https://evemaps.dotlan.net/system/" (killmail.system.name.replace(' ', "_"))
                 } { "dotlan" }
@@ -205,9 +205,9 @@ fn actions(killmail: &Killmail) -> impl ToHtml {
 /// Renders one of the totals of what the kill was worth.
 fn value(label: &str, value: f64, colour: &str) -> impl ToHtml {
     html_lazy! {
-        div class="flex-1 border-r border-line px-4 py-2.5 last:border-r-0" {
-            div class=(LABEL) { (label) }
-            span class={ "mt-0.5 block font-mono text-[15px] " (colour) } { (Isk(value)) }
+        div.flex-1.border-r.border-line.px-4 ."py-2.5".last:border-r-0 {
+            div.(LABEL) { (label) }
+            span."mt-0.5".block.font-mono."text-[15px]".(colour) { (Isk(value)) }
         }
     }
 }
@@ -223,8 +223,8 @@ fn items_panel(killmail: &Killmail) -> impl ToHtml {
         "Items",
         html_lazy! { (Number(dropped)) " dropped - " (Number(destroyed)) " destroyed" },
         html_lazy! {
-            div class="overflow-x-auto" {
-                div class="min-w-[32rem]" {
+            div.overflow-x-auto {
+                div."min-w-[32rem]" {
                     // The items are already sorted by slot.
                     @for group in rows.chunk_by(|a, b| a.slot == b.slot) {
                         (item_group(group))
@@ -241,10 +241,11 @@ fn item_group(items: &[&Item]) -> impl ToHtml {
 
     html_lazy! {
         section {
-            h3 class={ (LABEL) " flex justify-between gap-3 border-b border-line-soft bg-surface px-4 py-1.5" } {
+            h3.(LABEL).flex.justify-between.gap-3.border-b.border-line-soft.bg-surface.px-4
+                ."py-1.5" {
                 (items[0].slot.heading())
                 @if total > 0.0 {
-                    span class="tracking-normal normal-case" { (Isk(total)) }
+                    span.tracking-normal.normal-case { (Isk(total)) }
                 }
             }
             ul {
@@ -272,8 +273,8 @@ fn attackers_panel(killmail: &Killmail) -> impl ToHtml {
                 @if total > attackers.len() {
                     // htmx replaces the link with the rest of the list. Without htmx it opens
                     // a page with all of them.
-                    a class="block border-b border-line-soft px-4 py-2 font-mono text-xs text-accent \
-                             hover:text-accent-strong"
+                    a.block.border-b.border-line-soft.px-4.py-2.font-mono.text-xs.text-accent
+                        .hover:text-accent-strong
                         href=(everyone)
                         hx-get={ "/_/kill/" (killmail.id) "/attackers" }
                         hx-push-url=(everyone)
@@ -313,16 +314,16 @@ fn attacker_row(attacker: &Attacker, damage_taken: u64, top: bool) -> impl ToHtm
         (damage_taken > 0).then(|| attacker.damage_done as f64 / damage_taken as f64 * 100.0);
 
     html_lazy! {
-        div class="flex items-center gap-2.5 border-b border-line-soft px-4 py-2" {
+        div.flex.items-center."gap-2.5".border-b.border-line-soft.px-4.py-2 {
             (components::party_icon(character, ship, ICON_ATTACKER))
             @if let Some(flown) = flown {
                 (components::icon(Icon::of_type(flown.id), ICON_ATTACKER))
             } @else {
-                div class="shrink-0" style={ "width:" (ICON_ATTACKER) "px" } {}
+                div.shrink-0 style={ "width:" (ICON_ATTACKER) "px" } {}
             }
-            div class="flex min-w-0 flex-1 flex-col gap-0.5" {
-                div class="flex items-baseline gap-2" {
-                    div class="min-w-0 truncate font-medium" {
+            div.flex.min-w-0.flex-1.flex-col."gap-0.5" {
+                div.flex.items-baseline.gap-2 {
+                    div.min-w-0.truncate.font-medium {
                         (components::party_name(
                             character,
                             ship,
@@ -339,10 +340,10 @@ fn attacker_row(attacker: &Attacker, damage_taken: u64, top: bool) -> impl ToHtm
                 }
                 (affiliations(party))
                 @if flown.is_some() || weapon.is_some() {
-                    div class="truncate text-xs text-ink-muted" {
+                    div.truncate.text-xs.text-ink-muted {
                         @if let Some(flown) = flown {
                             @if let Some(href) = &attacker.ship_href {
-                                a class="hover:text-accent" href=(href) { (flown.name) }
+                                a.hover:text-accent href=(href) { (flown.name) }
                             } @else {
                                 (flown.name)
                             }
@@ -352,10 +353,10 @@ fn attacker_row(attacker: &Attacker, damage_taken: u64, top: bool) -> impl ToHtm
                     }
                 }
             }
-            div class="flex w-[68px] shrink-0 flex-col items-end font-mono" {
-                span class="text-ink-strong" { (Number(attacker.damage_done)) }
+            div.flex."w-[68px]".shrink-0.flex-col.items-end.font-mono {
+                span.text-ink-strong { (Number(attacker.damage_done)) }
                 @if let Some(share) = share {
-                    span class="text-xs text-ink-muted" { (format_args!("{share:.1}%")) }
+                    span.text-xs.text-ink-muted { (format_args!("{share:.1}%")) }
                 }
             }
         }

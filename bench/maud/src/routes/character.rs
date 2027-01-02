@@ -25,7 +25,7 @@ fn hero(character: &Character) -> Html {
     let corporation = &character.corporation;
     let about = html! {
         @if character.deleted {
-            div class="flex" { (components::gone_tag("deleted")) }
+            div.flex { (components::gone_tag("deleted")) }
         }
         (components::logo_link(
             Icon::corporation(corporation.id),
@@ -42,7 +42,7 @@ fn hero(character: &Character) -> Html {
         }
         (components::facts(html! {
             (components::fact("Security", html! {
-                span class="font-mono" {
+                span.font-mono {
                     @match character.security_status {
                         Some(status) => (format_args!("{status:.2}")),
                         None => "Unknown",
@@ -50,7 +50,7 @@ fn hero(character: &Character) -> Html {
                 }
             }))
             (components::fact("Born", html! {
-                span class="font-mono" { (Date(character.birthday)) }
+                span.font-mono { (Date(character.birthday)) }
             }))
         }))
     };

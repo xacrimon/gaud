@@ -42,7 +42,7 @@ fn listed(added: &[User], problem: Option<&str>) -> Html {
         @for user in added { (row(user)) }
     };
     html! {
-        div id="wabbit-users" {
+        div #wabbit-users {
             (listing::problem(problem))
             (listing::table_of(&["name", "role", "added", ""], rows))
         }

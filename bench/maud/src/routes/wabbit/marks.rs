@@ -4,11 +4,11 @@ use maud::{Html, html};
 pub use shared::routes::wabbit::marks::*;
 
 pub const CYNO_FIELD: Html = html! {
-    span class="size-3 rounded-full border-2 border-current text-cyno" {}
+    span.size-3.rounded-full.border-2.border-current.text-cyno {}
 };
 
 pub const CYNO_GENERATOR: Html = html! {
-    span class="size-2.5 rotate-45 border-2 border-current text-cyno-generator" {}
+    span."size-2.5".rotate-45.border-2.border-current.text-cyno-generator {}
 };
 
 pub fn interference(band: Band) -> Html {
@@ -18,6 +18,6 @@ pub fn interference(band: Band) -> Html {
         Band::High => "text-interference-high",
     };
     html! {
-        span class={ "size-3 rounded-full bg-current " (colour) } {}
+        span.size-3.rounded-full.bg-current.(colour) {}
     }
 }

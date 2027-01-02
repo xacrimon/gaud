@@ -41,7 +41,7 @@ fn about(visit: &Visit) -> impl Renderable {
     let ship = visit.ship.as_ref();
     maud! {
         @if let Some(ship) = ship {
-            span class="text-ink" { (ship.name) }
+            span.text-ink { (ship.name) }
         }
         @if ship.is_some() && group.is_some() { ", " }
         @if let Some(group) = group { (group.name) }
@@ -103,7 +103,7 @@ fn on_grid<'a>(shown: &'a Grid) -> impl Renderable {
                     @if let Some(docked) = live.docked {
                         (fmt::number(docked)) " docked, "
                     }
-                    span class="text-kill" { "watched" }
+                    span.text-kill { "watched" }
                     " by " (watch.character_name) " since " (fmt::timestamp(live.since))
                 })
                 reported=(Some(history)) {
@@ -117,7 +117,7 @@ fn on_grid<'a>(shown: &'a Grid) -> impl Renderable {
         } @else {
             TherePanel heading="on grid"
                 note=(maud! {
-                    span class="text-loss" { "not watched right now" }
+                    span.text-loss { "not watched right now" }
                     ", by " (watch.character_name)
                     @if let Some(problem) = &shown.problem {
                         ": " (problem)

@@ -16,15 +16,15 @@ pub fn pilot_graph<'a>(counts: &'a [Counted], now: i64) -> impl Renderable {
 
     maud! {
         @if counts.len() < 2 {
-            p class="mt-1.5 text-ink-muted" { "no graph yet" }
+            p."mt-1.5".text-ink-muted { "no graph yet" }
         } @else {
-            div class="mt-1.5" {
-                div class="flex gap-3 text-ink-muted" {
+            div."mt-1.5" {
+                div.flex.gap-3.text-ink-muted {
                     Key name="in space" colour="bg-in-space";
                     Key name="docked" colour="bg-docked";
-                    span class="ml-auto" { "max " (most_shown) }
+                    span.ml-auto { "max " (most_shown) }
                 }
-                svg class="mt-1 block h-14 w-full border-b border-line-strong"
+                svg.mt-1.block.h-14.w-full.border-b.border-line-strong
                     preserveAspectRatio="none"
                     viewBox={ "0 0 " (WIDTH as u32) " " (HEIGHT as u32) }
                     role="img"
@@ -32,7 +32,7 @@ pub fn pilot_graph<'a>(counts: &'a [Counted], now: i64) -> impl Renderable {
                     Line counts=counts count=(|one| one.docked) now=now most=most colour="stroke-docked";
                     Line counts=counts count=(|one| one.in_space) now=now most=most colour="stroke-in-space";
                 }
-                div class="flex justify-between text-ink-muted" {
+                div.flex.justify-between.text-ink-muted {
                     span { "24h ago" }
                     @if !counts.iter().all(|one| one.exact) {
                         span { "partly averages" }
@@ -65,8 +65,8 @@ fn line<'a>(
 #[component]
 fn key(name: &'static str, colour: &'static str) -> impl Renderable {
     maud! {
-        span class="flex items-center gap-1.5" {
-            span."h-0.5 w-3".(colour) {}
+        span.flex.items-center."gap-1.5" {
+            span."h-0.5".w-3 .(colour) {}
             (name)
         }
     }

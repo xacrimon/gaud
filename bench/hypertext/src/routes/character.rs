@@ -32,7 +32,7 @@ fn character_hero<'a>(character: &'a Character) -> impl Renderable {
             stats=(&character.activity.stats)
             sides=(Sides::Both) {
             @if character.deleted {
-                div class="flex" { GoneTag how="deleted"; }
+                div.flex { GoneTag how="deleted"; }
             }
             LogoLink logo=(Icon::corporation(corporation.id))
                 href=(attribute! { "/corporation/" (corporation.id) }) { (corporation.name) }
@@ -48,14 +48,14 @@ fn character_hero<'a>(character: &'a Character) -> impl Renderable {
             }
             Facts {
                 Fact label="Security" {
-                    span class="font-mono" {
+                    span.font-mono {
                         @match character.security_status {
                             Some(status) => (Fixed(status, 2)),
                             None => "Unknown",
                         }
                     }
                 }
-                Fact label="Born" { span class="font-mono" { (fmt::date(character.birthday)) } }
+                Fact label="Born" { span.font-mono { (fmt::date(character.birthday)) } }
             }
         }
     }

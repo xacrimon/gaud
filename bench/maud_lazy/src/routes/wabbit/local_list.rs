@@ -29,7 +29,7 @@ pub fn news(shown: &Local) -> impl ToHtml {
 
 fn listed(shown: &Local) -> impl ToHtml {
     html_lazy! {
-        div id=(ID) {
+        div #(ID) {
             @if shown.followed.is_empty() {
                 (components::empty("None of our characters are in a system right now."))
             } @else {
@@ -69,7 +69,7 @@ fn followed(one: &Followed) -> impl ToHtml {
         (listing::name(link(&one.system)))
         (listing::cell(html_lazy! {
             @match &one.live {
-                Some(live) => span class="text-ink-strong" { (Number(live.count)) }
+                Some(live) => span.text-ink-strong { (Number(live.count)) }
                 None => "hidden by EVE",
             }
         }))
@@ -106,14 +106,14 @@ pub fn on_map(
 
     Some(html_lazy! {
         p {
-            a class="text-ink-strong hover:text-accent" href=(addresses::local(system_id)) {
+            a.text-ink-strong.hover:text-accent href=(addresses::local(system_id)) {
                 @match count {
                     Some(count) => { (Number(count)) " in local" }
                     None => "local",
                 }
             }
             @if let (None, Some(at)) = (count, last_watched) {
-                span class="text-ink-muted" { ", last seen " (Timestamp(at)) }
+                span.text-ink-muted { ", last seen " (Timestamp(at)) }
             }
         }
     })

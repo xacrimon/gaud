@@ -25,7 +25,7 @@ pub fn count_fields<'a>(
                     placeholder="not counted" width="w-32";
             }
             Labelled id=(attribute! { (id) "-of" }) title="that" mistake=(mistakes.get("of")) grows=false {
-                select class={ (FIELD) " flex-none" } id={ (id) "-of" } name="of" {
+                select #{ (id) "-of" }.(FIELD).flex-none name="of" {
                     @for (one, value, text) in OF {
                         option value=(value) selected[one == typed.of] { (text) }
                     }
@@ -35,7 +35,7 @@ pub fn count_fields<'a>(
                 Number id=id mistakes=mistakes name="minutes" value=(&typed.minutes) placeholder="2" width="w-20";
             }
             Labelled id=(attribute! { (id) "-together" }) title="counting" mistake=(mistakes.get("together")) grows=false {
-                select class={ (FIELD) " flex-none" } id={ (id) "-together" } name="together" {
+                select #{ (id) "-together" }.(FIELD).flex-none name="together" {
                     @for (one, value, text) in TOGETHER {
                         option value=(value) selected[one == typed.together] { (text) }
                     }
@@ -55,8 +55,7 @@ fn number<'a>(
     width: &'a str,
 ) -> impl Renderable {
     maud! {
-        input.(FIELD).flex-none.(width)
-            id={ (id) "-" (name) }
+        input #{ (id) "-" (name) }.(FIELD).flex-none.(width)
             type="text"
             inputmode="numeric"
             name=(name)

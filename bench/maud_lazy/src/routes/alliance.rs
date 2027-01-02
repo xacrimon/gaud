@@ -10,8 +10,8 @@ pub fn show(app: &App, found: &Alliance) -> impl ToHtml {
     let activity = &found.activity;
     let id = found.id;
     let about = html_lazy! {
-        div class="flex items-center gap-2" {
-            span class="font-mono text-ink-muted" { "[" (found.ticker) "]" }
+        div.flex.items-center.gap-2 {
+            span.font-mono.text-ink-muted { "[" (found.ticker) "]" }
             @if found.closed { (components::gone_tag("closed")) }
         }
         (components::facts(html_lazy! {

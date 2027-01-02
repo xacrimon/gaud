@@ -51,7 +51,7 @@ fn ruleset_list<'a>(cx: &'a App, found: &'a [Ruleset]) -> impl Renderable {
         .collect();
 
     maud! {
-        div id="wabbit-rulesets" {
+        div #wabbit-rulesets {
             @if found.is_empty() {
                 Empty message="No rulesets yet.";
             } @else {
@@ -75,11 +75,11 @@ fn ruleset_row<'a>(one: &'a Ruleset, subscribed: bool, may_change: bool) -> impl
     maud! {
         Row {
             Name {
-                a class="hover:text-accent" href=(page) { (one.name) }
+                a.hover:text-accent href=(page) { (one.name) }
                 @if subscribed {
-                    span class="ml-2 text-accent" { "subscribed" }
+                    span.ml-2.text-accent { "subscribed" }
                 }
-                span class="block text-ink-muted" { "by " (one.owner.as_deref().unwrap_or("nobody")) }
+                span.block.text-ink-muted { "by " (one.owner.as_deref().unwrap_or("nobody")) }
             }
             Cell { (fmt::number(one.rules)) }
             Cell {
@@ -109,10 +109,9 @@ fn webhook_form() -> impl Renderable {
             problems=(&[422, 502])
             reset=true {
             Failure why="Could not add that webhook.";
-            label class=(LABEL) for="webhook-name" { "name and link of a webhook" }
-            div class="flex max-w-3xl flex-wrap gap-1.5" {
-                input class={ (FIELD) " max-w-40 basis-32" }
-                    id="webhook-name"
+            label.(LABEL) for="webhook-name" { "name and link of a webhook" }
+            div.flex.max-w-3xl.flex-wrap."gap-1.5" {
+                input #webhook-name.(FIELD).max-w-40.basis-32
                     type="text"
                     name="name"
                     placeholder="alliance intel"
@@ -120,7 +119,7 @@ fn webhook_form() -> impl Renderable {
                     pattern=r".*\S.*"
                     autocomplete="off"
                     required;
-                input class={ (FIELD) " basis-64" }
+                input.(FIELD).basis-64
                     type="text"
                     name="url"
                     aria-label="link of the webhook"
@@ -128,7 +127,7 @@ fn webhook_form() -> impl Renderable {
                     maxlength=(MAX_URL)
                     autocomplete="off"
                     required;
-                button class=(SUBMIT) type="submit" { "add" }
+                button.(SUBMIT) type="submit" { "add" }
             }
         }
     }
@@ -138,7 +137,7 @@ fn webhook_form() -> impl Renderable {
 #[component]
 fn webhook_list<'a>(own: &'a [Webhook], problem: Option<&'a str>) -> impl Renderable {
     maud! {
-        div id="wabbit-webhooks" {
+        div #wabbit-webhooks {
             Problem why=problem;
             @if own.is_empty() {
                 Empty message="No webhooks yet.";
@@ -156,7 +155,7 @@ fn webhook_list<'a>(own: &'a [Webhook], problem: Option<&'a str>) -> impl Render
 pub fn refusal<'a>(why: Option<&'a str>) -> impl Renderable {
     maud! {
         @if let Some(why) = why {
-            span class="block text-loss" { "no longer used: " (why) ". Remove it and add it again." }
+            span.block.text-loss { "no longer used: " (why) ". Remove it and add it again." }
         }
     }
 }

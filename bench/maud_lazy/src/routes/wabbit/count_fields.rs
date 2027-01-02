@@ -35,8 +35,7 @@ fn number(field: Field, value: &str, placeholder: &str, width: &str) -> impl ToH
     html_lazy! {
         @let field = &field;
         (field.render(false, html_lazy! {
-            input.(FIELD).flex-none.(width)
-                id=(field.id)
+            input.(FIELD).flex-none.(width) #(field.id)
                 type="text"
                 inputmode="numeric"
                 name=(field.name)
@@ -54,7 +53,7 @@ fn select<const N: usize>(field: Field, options: [(&str, &str, bool); N]) -> imp
     html_lazy! {
         @let field = &field;
         (field.render(false, html_lazy! {
-            select.(FIELD).flex-none id=(field.id) name=(field.name) {
+            select.(FIELD).flex-none #(field.id) name=(field.name) {
                 @for (value, text, chosen) in options {
                     option value=(value) selected[chosen] { (text) }
                 }

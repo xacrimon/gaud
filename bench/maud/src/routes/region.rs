@@ -9,7 +9,7 @@ pub fn show(app: &App, found: &Region) -> Html {
     let (region, activity) = (&found.region, &found.activity);
     let id = region.id;
     let systems = html! {
-        span class="font-mono" { (found.systems) }
+        span.font-mono { (found.systems) }
     };
 
     layout::document(

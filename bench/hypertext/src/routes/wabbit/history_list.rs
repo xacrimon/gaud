@@ -43,7 +43,7 @@ pub fn history_page(cx: &App, found: &History) -> impl Renderable {
                     Actions { (scroller) }
                 }
             }
-            form class="flex flex-col gap-3 border-b border-line px-4 py-3" action=(addresses::HISTORY) {
+            form.flex.flex-col.gap-3.border-b.border-line.px-4.py-3 action=(addresses::HISTORY) {
                 FilterFields typed=(&asked.typed)
                     mistakes=(&asked.mistakes)
                     sources=(&[Source::Map])
@@ -73,18 +73,19 @@ fn change_row<'a>(change: &'a Change, asked: &'a Asked) -> impl Renderable {
     let lasted = change.at - change.since;
 
     maud! {
-        tr class="border-b border-line-soft" {
-            td class={ (CELL) " text-ink-muted md:whitespace-nowrap" } { (fmt::timestamp(change.at)) }
-            td class={ (CELL) " md:whitespace-nowrap" } { SystemLink system=(&change.system) asked=asked; }
+        tr.border-b.border-line-soft {
+            td.(CELL).text-ink-muted.md:whitespace-nowrap { (fmt::timestamp(change.at)) }
+            td.(CELL).md:whitespace-nowrap { SystemLink system=(&change.system) asked=asked; }
             // `w-full` makes this cell take the remaining width.
-            td class={ (CELL) " w-full" } {
-                div class="flex items-center gap-2.5" {
+            td.(CELL).w-full {
+                div.flex.items-center."gap-2.5" {
                     // If the level dropped to 0, we show a faded mark of the previous level.
-                    span."flex size-4 shrink-0 items-center justify-center".opacity-35[change.now == 0] {
+                    span.flex.size-4.shrink-0.items-center.justify-center
+                        .opacity-35[change.now == 0] {
                         Mark kind=(change.kind) level=(if change.now > 0 { change.now } else { change.was });
                     }
-                    span class="text-ink-muted" {
-                        span class="text-ink-strong" {
+                    span.text-ink-muted {
+                        span.text-ink-strong {
                             (changed(change.kind, change.was, change.now, change.most))
                         }
                         @if !change.seen {

@@ -51,7 +51,7 @@ fn listed(cx: &App, found: &[Ruleset]) -> Html {
         .collect();
 
     html!(cx,
-        div id="wabbit-rulesets" {
+        div #wabbit-rulesets {
             @if found.is_empty() {
                 @components::empty("No rulesets yet.")
             } @else {
@@ -71,11 +71,11 @@ fn row(cx: &App, one: &Ruleset) -> Html {
     html!(cx,
         @listing::row {
             @listing::name {
-                a class="hover:text-accent" href=(addresses::ruleset(one.id)) { (one.name) }
+                a."hover:text-accent" href=(addresses::ruleset(one.id)) { (one.name) }
                 @if subscribed {
-                    span class="ml-2 text-accent" { "subscribed" }
+                    span.ml-2.text-accent { "subscribed" }
                 }
-                span class="block text-ink-muted" { "by " (one.owner.as_deref().unwrap_or("nobody")) }
+                span.block.text-ink-muted { "by " (one.owner.as_deref().unwrap_or("nobody")) }
             }
             @listing::cell { (fmt::number(one.rules)) }
             @listing::cell {
@@ -101,12 +101,16 @@ fn row(cx: &App, one: &Ruleset) -> Html {
 #[component]
 fn webhook_form(cx: &App) -> Html {
     html!(cx,
-        @listing::posting(&addresses::WEBHOOKS, "wabbit-webhooks", Some(listing::ADDING), &[422, 502], true) {
+        @listing::posting[..listing::ADDING](
+            &addresses::WEBHOOKS,
+            "wabbit-webhooks",
+            &[422, 502],
+            true,
+        ) {
             @listing::failure("Could not add that webhook.")
-            label class=<LABEL> for="webhook-name" { "name and link of a webhook" }
-            div class="flex max-w-3xl flex-wrap gap-1.5" {
-                input class={ <FIELD> " max-w-40 basis-32" }
-                    id="webhook-name"
+            label.<LABEL> for="webhook-name" { "name and link of a webhook" }
+            div.flex.max-w-3xl.flex-wrap.gap-1.5 {
+                input.<FIELD>.max-w-40.basis-32 #webhook-name
                     type="text"
                     name="name"
                     placeholder="alliance intel"
@@ -114,7 +118,7 @@ fn webhook_form(cx: &App) -> Html {
                     pattern=r".*\S.*"
                     autocomplete="off"
                     required;
-                input class={ <FIELD> " basis-64" }
+                input.<FIELD>.basis-64
                     type="text"
                     name="url"
                     aria-label="link of the webhook"
@@ -122,7 +126,7 @@ fn webhook_form(cx: &App) -> Html {
                     maxlength=(MAX_URL)
                     autocomplete="off"
                     required;
-                button class=<SUBMIT> type="submit" { "add" }
+                button.<SUBMIT> type="submit" { "add" }
             }
         }
     )
@@ -132,7 +136,7 @@ fn webhook_form(cx: &App) -> Html {
 #[component]
 fn webhooks_listed(cx: &App, own: &[Webhook], problem: Option<&str>) -> Html {
     html!(cx,
-        div id="wabbit-webhooks" {
+        div #wabbit-webhooks {
             @listing::problem(problem)
             @if own.is_empty() {
                 @components::empty("No webhooks yet.")
@@ -150,7 +154,7 @@ fn webhooks_listed(cx: &App, own: &[Webhook], problem: Option<&str>) -> Html {
 pub fn refused(cx: &App, why: Option<&str>) -> Option<Html> {
     let why = why?;
     Some(html!(cx,
-        span class="block text-loss" { "no longer used: " (why) ". Remove it and add it again." }
+        span.block.text-loss { "no longer used: " (why) ". Remove it and add it again." }
     ))
 }
 

@@ -38,7 +38,7 @@ pub fn listed(data: &Clients) -> Html {
     };
 
     html! {
-        div id="skynet-clients" {
+        div #skynet-clients {
             @if let Some((name, token)) = &data.new {
                 (token_once(name, token))
             }
@@ -67,13 +67,13 @@ fn character_row(character: &Character) -> Html {
         (listing::cell(character.client.as_deref().unwrap_or_default()))
         (listing::cell(html! {
             @if let Some(node) = character.node { (node) }
-            @if character.shared { span class="text-loss" { " shared" } }
+            @if character.shared { span.text-loss { " shared" } }
         }))
         (listing::cell(html! {
             @if character.problem.is_some() {
-                span class="text-loss" { "offline" }
+                span.text-loss { "offline" }
             } @else {
-                span class="text-kill" { "online" }
+                span.text-kill { "online" }
             }
             " since " (Timestamp(character.since))
             @if let Some(problem) = &character.problem { ": " (problem) }
@@ -84,11 +84,11 @@ fn character_row(character: &Character) -> Html {
 /// Renders the token of a new client, which is only shown this once.
 fn token_once(name: &str, token: &str) -> Html {
     html! {
-        div class="border-b border-line bg-kill-surface px-4 py-3 font-mono text-xs" {
-            p class="text-ink" {
-                "The token for " span class="text-ink-strong" { (name) } ". It won't be shown again."
+        div.border-b.border-line.bg-kill-surface.px-4.py-3.font-mono.text-xs {
+            p.text-ink {
+                "The token for " span.text-ink-strong { (name) } ". It won't be shown again."
             }
-            code class="mt-1.5 block select-all text-[13px] text-kill" { "SKYNET_TOKEN=" (token) }
+            code."mt-1.5".block.select-all."text-[13px]".text-kill { "SKYNET_TOKEN=" (token) }
         }
     }
 }
@@ -101,7 +101,7 @@ fn row(client: &Client) -> Html {
         }))
         (listing::cell(html! {
             @if client.connected {
-                span class="text-kill" { "connected" }
+                span.text-kill { "connected" }
             } @else if let Some(seen) = client.last_seen_at {
                 (Timestamp(seen))
             } @else {

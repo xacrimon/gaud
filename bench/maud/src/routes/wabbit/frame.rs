@@ -28,11 +28,11 @@ pub fn page(app: &App, frame: &Frame, content: Html) -> Html {
 /// Renders the bar with links to the pages, followed by the status of desktop alerts.
 fn bar(current: &str, admin: bool, subscriptions: &[bool]) -> Html {
     html! {
-        header class="flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-line px-4 py-2" {
-            h2 class=(HEADING) { "wabbit" }
-            nav class="flex flex-wrap gap-x-4 font-mono text-xs" {
+        header.flex.flex-wrap.items-center.gap-x-6.gap-y-1.border-b.border-line.px-4.py-2 {
+            h2.(HEADING) { "wabbit" }
+            nav.flex.flex-wrap.gap-x-4.font-mono.text-xs {
                 @for (name, href) in pages(admin) {
-                    a class="text-ink-strong hover:text-accent aria-[current]:text-accent"
+                    a.text-ink-strong.hover:text-accent."aria-[current]:text-accent"
                         href=(href)
                         aria-current=[marked(current, href)] { (name) }
                 }
@@ -51,16 +51,16 @@ pub fn system(system: &System, href: Option<&str>, region_href: Option<&str>) ->
             (components::security(status)) " "
         }
         @if let Some(href) = href {
-            a class="text-ink-strong hover:text-accent" href=(href) { (system.name) }
+            a.text-ink-strong.hover:text-accent href=(href) { (system.name) }
         } @else {
             (system.name)
         }
         @if let Some(region) = &system.region {
             " "
             @if let Some(href) = region_href {
-                a class="text-ink-muted hover:text-accent" href=(href) { (region.name) }
+                a.text-ink-muted.hover:text-accent href=(href) { (region.name) }
             } @else {
-                span class="text-ink-muted" { (region.name) }
+                span.text-ink-muted { (region.name) }
             }
         }
     }
@@ -71,10 +71,10 @@ pub fn system(system: &System, href: Option<&str>, region_href: Option<&str>) ->
 /// Each link in `more` is a text and a URL.
 pub fn elsewhere(system_id: u64, more: &[(&str, String)]) -> Html {
     html! {
-        a class="ml-2 hover:text-accent" href=(addresses::on_map(system_id)) { "map" }
-        a class="ml-2 hover:text-accent" href=(addresses::history_of(system_id)) { "history" }
+        a.ml-2.hover:text-accent href=(addresses::on_map(system_id)) { "map" }
+        a.ml-2.hover:text-accent href=(addresses::history_of(system_id)) { "history" }
         @for (text, href) in more {
-            a class="ml-2 hover:text-accent" href=(href) { (text) }
+            a.ml-2.hover:text-accent href=(href) { (text) }
         }
     }
 }

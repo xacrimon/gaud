@@ -43,7 +43,7 @@ fn render(cx: &App, asked: &Asked, changes: &[Change], older: Option<&str>) -> H
             @components::note { "newest first" }
             @components::actions(scroller.as_ref())
         }
-        form class="flex flex-col gap-3 border-b border-line px-4 py-3" action=(addresses::HISTORY) {
+        form.flex.flex-col.gap-3.border-b.border-line.px-4.py-3 action=(addresses::HISTORY) {
             @filter_fields::render(&asked.typed, &asked.mistakes, &[Source::Map], true, "history")
             @paging::period_row(&asked.scrolled.period, &|since, until| {
                 asked.link(addresses::HISTORY, &[("from", since), ("until", until)])
@@ -68,18 +68,19 @@ fn row(cx: &App, change: &Change, asked: &Asked) -> Html {
     let lasted = change.at - change.since;
 
     html!(cx,
-        tr class="border-b border-line-soft" {
+        @listing::row {
             @listing::cell[."md:whitespace-nowrap"] { (fmt::timestamp(change.at)) }
-            td class={ <CELL> " md:whitespace-nowrap" } { @system(&change.system, asked) }
+            td.<CELL>."md:whitespace-nowrap" { @system(&change.system, asked) }
             // `w-full` makes this cell take the remaining width.
-            td class={ <CELL> " w-full" } {
-                div class="flex items-center gap-2.5" {
+            td.<CELL>.w-full {
+                div.flex.items-center.gap-2.5 {
                     // If the level dropped to 0, we show a faded mark of the previous level.
-                    span."flex size-4 shrink-0 items-center justify-center".opacity-35[change.now == 0] {
+                    span.flex.size-4.shrink-0.items-center.justify-center
+                        .opacity-35[change.now == 0] {
                         @mark(change.kind, if change.now > 0 { change.now } else { change.was })
                     }
-                    span class="text-ink-muted" {
-                        span class="text-ink-strong" {
+                    span.text-ink-muted {
+                        span.text-ink-strong {
                             (changed(change.kind, change.was, change.now, change.most))
                         }
                         @if !change.seen {

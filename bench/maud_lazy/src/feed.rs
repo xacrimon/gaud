@@ -58,7 +58,7 @@ pub fn entity_section(entity: KillEntity, id: u64, show: Show, feed: &Feed) -> i
             @if feed.entries.is_empty() {
                 (components::empty(nothing))
             } @else {
-                (table(&feed.entries, if sided { FEED } else { BOARD }, sided))
+                (table(&feed.entries, sided))
             }
         }))
     }
@@ -67,7 +67,7 @@ pub fn entity_section(entity: KillEntity, id: u64, show: Show, feed: &Feed) -> i
 /// Renders the links that choose between kills and losses.
 fn choices(links: &Links, show: Show) -> impl ToHtml {
     html_lazy! {
-        div class="flex gap-1" {
+        div.flex.gap-1 {
             @for choice in Show::EVERY {
                 @let (chosen, page) = (choice == show, links.page(1, choice));
                 a.(CHIP).(CHIP_CHOSEN)[chosen].(CHIP_CHOICE)[!chosen]
@@ -96,7 +96,7 @@ pub fn latest_section(feed: &Feed) -> impl ToHtml {
             @if feed.entries.is_empty() {
                 (components::empty("No killmails yet."))
             } @else {
-                (table(&feed.entries, BOARD, false))
+                (table(&feed.entries, false))
             }
         }))
     }
@@ -105,16 +105,15 @@ pub fn latest_section(feed: &Feed) -> impl ToHtml {
 /// Renders the section of a feed. Links in it inherit the target and swap that replace it.
 fn section(feed: &Feed, pager: Option<&impl ToHtml>, content: impl ToHtml) -> impl ToHtml {
     html_lazy! {
-        section class="min-w-0 border-line xl:border-r"
+        section.min-w-0.border-line.xl:border-r #feed
             hx-target:inherited="this"
-            hx-swap:inherited="outerHTML"
-            id="feed" {
+            hx-swap:inherited="outerHTML" {
             (content)
             @if let Some(pager) = pager {
                 // The links below the feed also scroll to the top of the new page.
-                div class="flex items-center justify-between gap-4 px-4 py-2"
+                div.flex.items-center.justify-between.gap-4.px-4.py-2
                     hx-swap:inherited="outerHTML show:top" {
-                    span class="font-mono text-xs text-ink-muted" { (span(feed)) }
+                    span.font-mono.text-xs.text-ink-muted { (span(feed)) }
                     (pager)
                 }
             }
@@ -128,8 +127,8 @@ fn section(feed: &Feed, pager: Option<&impl ToHtml>, content: impl ToHtml) -> im
 fn page(around: &Recent, panel: impl ToHtml, feed_section: impl ToHtml) -> impl ToHtml {
     html_lazy! {
         (most_valuable(&around.top_kills))
-        div class="grid items-start xl:grid-cols-[minmax(0,1fr)_16rem] \
-                   wide:grid-cols-[minmax(0,1fr)_20rem]" {
+        div.grid.items-start."xl:grid-cols-[minmax(0,1fr)_16rem]"
+            ."wide:grid-cols-[minmax(0,1fr)_20rem]" {
             (feed_section)
             (rail(&panel, around))
         }
@@ -150,16 +149,16 @@ fn pager(feed: &Feed, links: &Links, show: Show) -> Option<impl ToHtml> {
     pages.extend((feed.page.saturating_sub(2).max(2))..=feed.page);
 
     Some(html_lazy! {
-        div class="flex gap-1" {
+        div.flex.gap-1 {
             @if feed.page > 1 {
                 (page_link(links, show, feed.page - 1, "<", Some("newer")))
             }
             @for (at, &page) in pages.iter().enumerate() {
                 @if at > 0 && page - pages[at - 1] > 1 {
-                    span class="self-center px-0.5 font-mono text-xs text-ink-muted" { "..." }
+                    span.self-center."px-0.5".font-mono.text-xs.text-ink-muted { "..." }
                 }
                 @if page == feed.page {
-                    span.(CHIP).(CHIP_CHOSEN)."min-w-7".text-center aria-current="page" { (page) }
+                    span.(CHIP).(CHIP_CHOSEN).min-w-7.text-center aria-current="page" { (page) }
                 } @else {
                     (page_link(links, show, page, page, None))
                 }
@@ -184,7 +183,7 @@ fn page_link(
 ) -> impl ToHtml {
     let href = links.page(page, show);
     html_lazy! {
-        a.(CHIP).(CHIP_CHOICE)."min-w-7".text-center
+        a.(CHIP).(CHIP_CHOICE).min-w-7.text-center
             href=(href)
             hx-get=(links.part(page, show))
             hx-push-url=(href)
@@ -196,12 +195,12 @@ fn page_link(
 fn most_valuable(kills: &[TopKill]) -> impl ToHtml {
     html_lazy! {
         @if !kills.is_empty() {
-            section class="border-b border-line" {
+            section.border-b.border-line {
                 (components::section_head(
                     "Most valuable",
                     components::note(format_args!("kills, {LIST_DAYS} days")),
                 ))
-                div class="grid grid-cols-2 sm:grid-cols-3 mid:grid-cols-6" {
+                div.grid.grid-cols-2.sm:grid-cols-3.mid:grid-cols-6 {
                     @for kill in kills { (valuable(kill)) }
                 }
             }
@@ -211,15 +210,14 @@ fn most_valuable(kills: &[TopKill]) -> impl ToHtml {
 
 fn valuable(kill: &TopKill) -> impl ToHtml {
     html_lazy! {
-        a class="group flex min-w-0 items-center gap-2.5 border-b border-r \
-                 border-line-soft px-4 py-2 mid:border-b-0 mid:last:border-r-0"
-            href={ "/kill/" (kill.killmail_id) } {
+        a.group.flex.min-w-0.items-center."gap-2.5".border-b.border-r.border-line-soft.px-4.py-2
+            .mid:border-b-0.mid:last:border-r-0 href={ "/kill/" (kill.killmail_id) } {
             (components::icon(Icon::art(kill.ship.id, TypeArt::Render), ICON_CARD))
-            div class="flex min-w-0 flex-col" {
-                span class="font-mono text-[15px] font-semibold text-ink-strong \
-                            group-hover:text-accent" { (Isk(kill.value)) }
-                span class="truncate text-ink-strong" { (kill.ship.name) }
-                span class="truncate text-xs text-ink-muted" {
+            div.flex.min-w-0.flex-col {
+                span.font-mono."text-[15px]".font-semibold.text-ink-strong
+                                .group-hover:text-accent { (Isk(kill.value)) }
+                span.truncate.text-ink-strong { (kill.ship.name) }
+                span.truncate.text-xs.text-ink-muted {
                     @if let Some(victim) = &kill.victim { (victim) }
                 }
             }
@@ -243,8 +241,8 @@ fn rail(first: impl ToHtml, around: &Recent) -> impl ToHtml {
     let most_hour = around.hours.iter().copied().max().unwrap_or(0);
 
     html_lazy! {
-        aside class="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] items-start border-t \
-                     border-line xl:block xl:border-t-0" {
+        aside.grid."grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]".items-start.border-t
+            .border-line.xl:block.xl:border-t-0 {
             (first)
             (ranked("Ships flown", &lists.ships, Ranked::Ship))
             (ranked("Top systems", &lists.systems, Ranked::System))
@@ -264,9 +262,9 @@ fn rail(first: impl ToHtml, around: &Recent) -> impl ToHtml {
 
 fn by_hour(hours: &[u64], most: u64) -> impl ToHtml {
     html_lazy! {
-        div class="flex h-[72px] items-end gap-0.5 border-b border-line-soft px-4 py-2.5" {
+        div.flex."h-[72px]".items-end."gap-0.5".border-b.border-line-soft.px-4 ."py-2.5" {
             @for &kills in hours {
-                div class="flex-1 bg-ink-muted"
+                div.flex-1.bg-ink-muted
                     style=(format_args!("height:{:.1}%", kills as f64 / most as f64 * 100.0)) {}
             }
         }
@@ -283,13 +281,13 @@ fn ranked(heading: &str, rows: &[Listed], kind: Ranked) -> impl ToHtml {
                 format_args!("kills, {LIST_DAYS} days"),
                 html_lazy! {
                     @for listed in rows {
-                        div class="flex items-center gap-2.5 border-b border-line-soft px-4 py-1.5" {
+                        div.flex.items-center."gap-2.5".border-b.border-line-soft.px-4 ."py-1.5" {
                             (ranked_picture(listed, kind))
-                            div class="flex min-w-0 flex-1 flex-col gap-1" {
-                                span class="truncate text-ink-strong" { (ranked_name(listed, kind)) }
+                            div.flex.min-w-0.flex-1.flex-col.gap-1 {
+                                span.truncate.text-ink-strong { (ranked_name(listed, kind)) }
                                 (bar(listed.kills as f64 / most as f64))
                             }
-                            span class="w-12 text-right font-mono text-xs" { (Number(listed.kills)) }
+                            span.w-12.text-right.font-mono.text-xs { (Number(listed.kills)) }
                         }
                     }
                 },
@@ -303,7 +301,7 @@ fn ranked_picture(listed: &Listed, kind: Ranked) -> impl ToHtml {
     html_lazy! {
         @match kind {
             Ranked::Ship => (components::icon(Icon::of_type(id), ICON_ROW)),
-            Ranked::System => span class="w-7 text-right text-xs" {
+            Ranked::System => span.w-7.text-right.text-xs {
                 @if let Some(status) = listed.system.as_ref().and_then(|system| system.security) {
                     (components::security(status))
                 }
@@ -335,36 +333,37 @@ fn ranked_name(listed: &Listed, kind: Ranked) -> impl ToHtml {
 
 fn bar(share: f64) -> impl ToHtml {
     html_lazy! {
-        div class="h-1 bg-line-soft" {
-            div class="h-1 bg-ink-muted" style=(format_args!("width:{:.1}%", share * 100.0)) {}
+        div.h-1.bg-line-soft {
+            div.h-1.bg-ink-muted style=(format_args!("width:{:.1}%", share * 100.0)) {}
         }
     }
 }
 
-fn table(entries: &[Entry], grid: &str, sides: bool) -> impl ToHtml {
+fn table(entries: &[Entry], sides: bool) -> impl ToHtml {
     html_lazy! {
-        div class="overflow-x-auto" {
-            div class="min-w-[60rem]" {
-                div class={ (grid) " " (LABEL) " border-b border-line py-1.5" } {
+        div.overflow-x-auto {
+            div."min-w-[60rem]" {
+                div.(if sides { FEED } else { BOARD }).(LABEL).border-b.border-line."py-1.5" {
                     @if sides { span {} }
                     span { "Time" }
-                    span class="text-right" { "ISK" }
-                    span class="col-span-2" { "Ship / system" }
-                    span class="col-span-2" { "Victim" }
-                    span class="col-span-2" { "Final blow" }
+                    span.text-right { "ISK" }
+                    span.col-span-2 { "Ship / system" }
+                    span.col-span-2 { "Victim" }
+                    span.col-span-2 { "Final blow" }
                 }
                 @for entry in entries {
-                    (row(entry, grid, sides))
+                    (row(entry, sides))
                 }
             }
         }
     }
 }
 
-fn row(entry: &Entry, grid: &str, sides: bool) -> impl ToHtml {
+fn row(entry: &Entry, sides: bool) -> impl ToHtml {
     let href = format!("/kill/{}", entry.id);
     html_lazy! {
-        div.(grid)."h-12".border-b.border-line-soft.bg-loss-surface[entry.loss] {
+        div.(if sides { FEED } else { BOARD }).h-12.border-b.border-line-soft
+            .bg-loss-surface[entry.loss] {
             @if sides {
                 @if entry.loss {
                     span.(TAG).text-loss { "loss" }
@@ -372,18 +371,18 @@ fn row(entry: &Entry, grid: &str, sides: bool) -> impl ToHtml {
                     span.(TAG).text-kill { "kill" }
                 }
             }
-            a class="font-mono text-xs text-ink-muted hover:text-accent" href=(href) {
+            a.font-mono.text-xs.text-ink-muted.hover:text-accent href=(href) {
                 (Timestamp(entry.time))
             }
-            a class="text-right font-mono text-ink-strong hover:text-accent" href=(href) {
+            a.text-right.font-mono.text-ink-strong.hover:text-accent href=(href) {
                 @if let Some(value) = entry.value { (Isk(value)) }
             }
             a href=(href) { (components::icon(Icon::of_type(entry.ship.id), ICON_ROW)) }
-            div class="flex min-w-0 flex-col" {
-                a class="truncate font-medium text-ink-strong hover:text-accent" href=(href) {
+            div.flex.min-w-0.flex-col {
+                a.truncate.font-medium.text-ink-strong.hover:text-accent href=(href) {
                     (entry.ship.name)
                 }
-                span class="truncate text-xs" { (components::system(&entry.system)) }
+                span.truncate.text-xs { (components::system(&entry.system)) }
             }
             (party(&entry.victim, "Unknown pilot", Some("Independent"), ""))
             (party(&entry.final_blow, "Unknown attacker", None, involved(entry)))
@@ -400,7 +399,7 @@ fn involved(entry: &Entry) -> impl ToHtml {
             @let solo = tag == Tag::Solo;
             span.(TAG).shrink-0.text-kill[solo].text-ink-muted[!solo] { (tag.text()) }
         } @else if entry.attackers > 1 {
-            span class="shrink-0 font-mono text-xs text-ink-muted" {
+            span.shrink-0.font-mono.text-xs.text-ink-muted {
                 "+" (Number(entry.attackers - 1))
             }
         }
@@ -426,24 +425,24 @@ fn party(
         } @else {
             (components::party_icon(character, ship, ICON_ROW))
         }
-        div class="flex min-w-0 flex-col" {
-            div class="flex items-baseline gap-2" {
-                div class="truncate" { (components::party_name(character, ship, unknown, None)) }
+        div.flex.min-w-0.flex-col {
+            div.flex.items-baseline.gap-2 {
+                div.truncate { (components::party_name(character, ship, unknown, None)) }
                 (note)
             }
             @if let Some(corporation) = &party.corporation {
-                a class="truncate text-xs text-ink-muted hover:text-accent"
+                a.truncate.text-xs.text-ink-muted.hover:text-accent
                     href={ "/corporation/" (corporation.id) } { (corporation.name) }
             } @else if let Some(faction) = &party.faction {
                 // We only show the faction for NPCs here. The kill page also shows the militia
                 // of pilots.
                 @if let Some(name) = &faction.name {
-                    a class="truncate text-xs text-ink-muted hover:text-accent"
+                    a.truncate.text-xs.text-ink-muted.hover:text-accent
                         href={ "/faction/" (faction.id) } { (name) }
                 }
             } @else if let Some(independent) = independent {
                 // An NPC that has a faction isn't independent.
-                span class="truncate text-xs text-ink-muted" { (independent) }
+                span.truncate.text-xs.text-ink-muted { (independent) }
             }
         }
     }

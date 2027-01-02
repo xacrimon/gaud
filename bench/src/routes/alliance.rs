@@ -16,8 +16,8 @@ pub fn show<'a>(cx: &'a App, found: &'a Alliance) -> Html<'a> {
                 &activity.stats,
                 Sides::Both,
             ) {
-                div class="flex items-center gap-2" {
-                    span class="font-mono text-ink-muted" { "[" (found.ticker) "]" }
+                div.flex.items-center.gap-2 {
+                    span.font-mono.text-ink-muted { "[" (found.ticker) "]" }
                     @if found.closed { @components::gone_tag("closed") }
                 }
                 @components::facts {

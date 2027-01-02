@@ -31,10 +31,10 @@ pub fn document(
                 }
                 title { (page_title) " | etel" }
             }
-            body class="flex min-h-screen flex-col" {
+            body.flex.min-h-screen.flex-col {
                 (header(app))
                 // Going back and forward only swaps this element, so the header is left as it is.
-                main class="flex flex-1 flex-col" hx-history-elt {
+                main.flex.flex-1.flex-col hx-history-elt {
                     @if full_width { (content) } @else { (column(&content)) }
                 }
                 (footer(app.version))
@@ -45,32 +45,32 @@ pub fn document(
 
 pub fn column(content: impl ToHtml) -> impl ToHtml {
     html_lazy! {
-        div class="page-column flex-1 border-x border-line" { (content) }
+        div.page-column.flex-1.border-x.border-line { (content) }
     }
 }
 
 fn header(app: &App) -> impl ToHtml {
     html_lazy! {
-        header class="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line bg-surface \
-                      px-4 py-1.5 [anchor-name:--header] md:grid md:header-columns" {
-            div class="flex items-center gap-6" {
-                a class="font-mono text-[17px] font-semibold text-accent" href="/" { "etel_" }
+        header.flex.flex-wrap.items-center.gap-x-6.gap-y-2.border-b.border-line.bg-surface.px-4
+            ."py-1.5"."[anchor-name:--header]".md:grid.md:header-columns {
+            div.flex.items-center.gap-6 {
+                a.font-mono."text-[17px]".font-semibold.text-accent href="/" { "etel_" }
                 // Neither of these pages exists yet, so both link to the home page.
-                nav class="flex gap-4" {
-                    a class="text-ink-strong hover:text-accent" href="/" { "Explore" }
-                    a class="text-ink-strong hover:text-accent" href="/" { "Tracker" }
+                nav.flex.gap-4 {
+                    a.text-ink-strong.hover:text-accent href="/" { "Explore" }
+                    a.text-ink-strong.hover:text-accent href="/" { "Tracker" }
                 }
             }
             (SEARCH)
-            div class="ml-auto flex items-center gap-4 font-mono text-xs md:justify-self-end" {
-                span class="text-ink-muted" { "alpha preview" }
+            div.ml-auto.flex.items-center.gap-4.font-mono.text-xs.md:justify-self-end {
+                span.text-ink-muted { "alpha preview" }
                 @if let Some(viewer) = &app.viewer {
                     (account(viewer))
                 } @else if app.login {
-                    a class="text-accent hover:text-accent-strong" href="/login" { "log in" }
+                    a.text-accent.hover:text-accent-strong href="/login" { "log in" }
                 }
                 // EVE time. This is the initial value, which the script then keeps up to date.
-                time class="text-ink-strong" id="eve-clock" { (Clock(app.now)) " UTC" }
+                time.text-ink-strong #eve-clock { (Clock(app.now)) " UTC" }
             }
         }
     }
@@ -80,13 +80,12 @@ fn header(app: &App) -> impl ToHtml {
 ///
 /// This isn't a form since there's no search page to submit to. htmx sends the value.
 const SEARCH: Html = html! {
-    div class="group relative w-full max-w-xl flex-[1_1_20rem]" {
-        label class="flex h-[30px] items-baseline gap-2 border border-line-strong bg-bg px-2.5 \
-                     leading-[28px] focus-within:border-accent" {
-            span class="font-mono text-[13px] font-medium text-ink-muted" { "find" }
-            input class="min-w-0 flex-1 bg-transparent font-mono text-[13px] text-ink-strong \
-                         placeholder:text-ink-muted focus:outline-none"
-                id="nav-search"
+    div.group.relative.w-full.max-w-xl."flex-[1_1_20rem]" {
+        label.flex."h-[30px]".items-baseline.gap-2.border.border-line-strong.bg-bg."px-2.5"
+            ."leading-[28px]".focus-within:border-accent {
+            span.font-mono."text-[13px]".font-medium.text-ink-muted { "find" }
+            input.min-w-0.flex-1.bg-transparent.font-mono."text-[13px]".text-ink-strong
+                .placeholder:text-ink-muted.focus:outline-none #nav-search
                 type="search"
                 name="q"
                 placeholder="pilot, corporation, alliance, ship, system, id"
@@ -96,13 +95,12 @@ const SEARCH: Html = html! {
                 hx-target="#nav-search-results"
                 // A new query aborts the previous request if it's still running.
                 hx-sync="this:replace";
-            span class="self-center border border-line-strong px-1.5 font-mono text-[11px] \
-                        leading-normal text-ink-muted"
-                aria-hidden="true" { "/" }
+            span.self-center.border.border-line-strong."px-1.5".font-mono."text-[11px]"
+                .leading-normal.text-ink-muted aria-hidden="true" { "/" }
         }
         // Only visible while the search box has focus.
-        div class="absolute left-0 right-0 top-full z-50 hidden group-focus-within:block"
-            id="nav-search-results" {}
+        div.absolute.left-0.right-0.top-full.z-50.hidden.group-focus-within:block
+            #nav-search-results {}
     }
 };
 
@@ -113,12 +111,12 @@ fn account(viewer: &Viewer) -> impl ToHtml {
     html_lazy! {
         // The browser closes a popover on Escape or a click outside of it, so this needs no
         // script. It's placed below the header and aligned with the right edge of the button.
-        button class="group flex items-center gap-2 text-ink-strong [anchor-name:--account]"
+        button.group.flex.items-center.gap-2.text-ink-strong."[anchor-name:--account]"
             type="button"
             popovertarget="account-menu" {
             (components::icon(Icon::character(viewer.character_id), 20))
             (viewer.name)
-            svg class="text-ink-muted group-hover:text-accent"
+            svg.text-ink-muted.group-hover:text-accent
                 width="14"
                 height="14"
                 viewBox="0 0 14 14"
@@ -126,23 +124,21 @@ fn account(viewer: &Viewer) -> impl ToHtml {
                 path d="M1 3h12M1 7h12M1 11h12" stroke="currentColor" stroke-width="1.5" {}
             }
         }
-        div class="m-0 min-w-45 max-w-80 border border-line-strong bg-surface p-0 font-mono \
-                   text-xs [inset:auto] [top:anchor(--header_bottom)] \
-                   [right:anchor(--account_right)]"
-            id="account-menu"
-            popover {
+        div.m-0.min-w-45.max-w-80.border.border-line-strong.bg-surface.p-0.font-mono.text-xs
+            ."[inset:auto]"."[top:anchor(--header_bottom)]"."[right:anchor(--account_right)]"
+            #account-menu popover {
             (card(viewer))
-            div class="border-t border-line" {
+            div.border-t.border-line {
                 @if viewer.wabbit_role.is_some() {
-                    a class=(MENU_ITEM) href="/wabbit" { "wabbit" }
+                    a.(MENU_ITEM) href="/wabbit" { "wabbit" }
                 }
-                a class=(MENU_ITEM) href="/preferences" { "preferences" }
+                a.(MENU_ITEM) href="/preferences" { "preferences" }
                 form method="post" action="/logout" {
                     button.(MENU_ITEM).text-left type="submit" { "log out" }
                 }
             }
         }
-        span class="h-4.5 w-px bg-line-strong" {}
+        span."h-4.5".w-px.bg-line-strong {}
     }
 }
 
@@ -150,10 +146,10 @@ fn account(viewer: &Viewer) -> impl ToHtml {
 fn card(viewer: &Viewer) -> impl ToHtml {
     let id = viewer.character_id;
     html_lazy! {
-        div class="flex items-center gap-3 p-3" {
+        div.flex.items-center.gap-3.p-3 {
             a href={ "/character/" (id) } { (components::icon(Icon::character(id), 64)) }
-            div class="flex min-w-0 flex-col gap-1.5" {
-                a class="truncate text-[13px] font-semibold text-ink-strong hover:text-accent"
+            div.flex.min-w-0.flex-col."gap-1.5" {
+                a.truncate."text-[13px]".font-semibold.text-ink-strong.hover:text-accent
                     href={ "/character/" (id) } { (viewer.name) }
                 @if let Some(corporation) = &viewer.corporation {
                     (components::corporation(corporation))
@@ -168,7 +164,8 @@ fn card(viewer: &Viewer) -> impl ToHtml {
 
 fn footer(version: &str) -> impl ToHtml {
     html_lazy! {
-        footer class="flex justify-between border-t border-line px-4 py-2 font-mono text-xs text-ink-muted" {
+        footer.flex.justify-between.border-t.border-line.px-4.py-2.font-mono.text-xs
+            .text-ink-muted {
             span { "etel" }
             span { (version) }
         }

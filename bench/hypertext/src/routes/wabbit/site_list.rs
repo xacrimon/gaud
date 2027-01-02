@@ -51,7 +51,7 @@ fn site_lists<'a>(cx: &'a App, shown: &'a Shown) -> impl Renderable {
         }
         CurrentSites cx=cx shown=shown;
         Head shown=shown;
-        form class="flex flex-col gap-3 border-b border-line px-4 py-3" action=(addresses::SITES) {
+        form.flex.flex-col.gap-3.border-b.border-line.px-4.py-3 action=(addresses::SITES) {
             FilterFields typed=(&asked.typed)
                 mistakes=(&asked.mistakes)
                 sources=(&[Source::Sites])
@@ -77,7 +77,7 @@ fn site_lists<'a>(cx: &'a App, shown: &'a Shown) -> impl Renderable {
 #[component]
 fn characters<'a>(ours: &'a Ours, problem: Option<&'a str>) -> impl Renderable {
     maud! {
-        div id=(CHARACTERS) {
+        div #(CHARACTERS) {
             Problem why=problem;
             SectionHead heading="our characters" {
                 Note { "each sees who is in its system" }
@@ -100,18 +100,17 @@ fn send_form<'a>(idle: &'a [Named]) -> impl Renderable {
             problems=(&[422])
             reset=false {
             Failure why="Could not send that character.";
-            label class=(LABEL) for="traveller" { "send to pochven" }
-            div class="flex max-w-2xl flex-wrap gap-1.5" {
-                select class="h-[30px] border border-line-strong bg-bg px-2 font-mono text-xs"
-                    id="traveller"
+            label.(LABEL) for="traveller" { "send to pochven" }
+            div.flex.max-w-2xl.flex-wrap."gap-1.5" {
+                select #traveller."h-[30px]".border.border-line-strong.bg-bg.px-2.font-mono.text-xs
                     name="character_id" {
                     @for character in idle {
                         option value=(character.id) { (character.name) }
                     }
                 }
-                button class=(SUBMIT) type="submit" { "send" }
+                button.(SUBMIT) type="submit" { "send" }
             }
-            p class="font-mono text-xs text-ink-muted" {
+            p.font-mono.text-xs.text-ink-muted {
                 "The character docks in an NPC station, in a system where none of the others are if \
                  possible. From outside Pochven it first flies to Jita and buys a filament with its \
                  own ISK, for which it claims the daily goal for gate jumps if needed. It leaves any \
@@ -124,7 +123,7 @@ fn send_form<'a>(idle: &'a [Named]) -> impl Renderable {
 #[component]
 fn present_list<'a>(ours: &'a Ours) -> impl Renderable {
     maud! {
-        div id=(PRESENT) {
+        div #(PRESENT) {
             @if ours.present.is_empty() {
                 Empty message="None are in Pochven or on their way there.";
             } @else {
@@ -173,7 +172,7 @@ fn whereabouts<'a>(one: &'a Present) -> impl Renderable {
             (place(location))
             @if let Some(why) = why_stuck {
                 ", "
-                span class="text-loss" { (why) }
+                span.text-loss { (why) }
             } @else if let Some(heading) = heading {
                 @if heading.to_jita && heading.left == 0 {
                     ", getting a filament"
@@ -182,7 +181,7 @@ fn whereabouts<'a>(one: &'a Present) -> impl Renderable {
                 }
             }
         } @else {
-            span class="text-loss" { "not online, goes on once it is" }
+            span.text-loss { "not online, goes on once it is" }
         }
     }
 }
@@ -196,7 +195,7 @@ fn current_sites<'a>(cx: &'a App, shown: &'a Shown) -> impl Renderable {
     });
 
     maud! {
-        div id=(UP) {
+        div #(UP) {
             @if let Some(up) = &ordered {
                 @let heading = format!("sites: {} up", up.len());
                 SectionHead heading=(&heading) {
@@ -226,11 +225,11 @@ fn checked<'a>(cx: &'a App, shown: &'a Shown) -> impl Renderable {
     maud! {
         @match shown.heard.filter(|_| shown.is_watched) {
             Some(heard) => {
-                span class="text-kill" { "watched" }
+                span.text-kill { "watched" }
                 ", last checked " (fmt::duration(cx.now - heard)) " ago"
             }
             None => {
-                span class="text-loss" { "not watched" }
+                span.text-loss { "not watched" }
                 @if let Some(heard) = shown.heard {
                     " since " (fmt::timestamp(heard))
                 }
@@ -265,7 +264,7 @@ fn head<'a>(shown: &'a Shown) -> impl Renderable {
     let pager = pager(shown);
 
     maud! {
-        div id=(HEAD) {
+        div #(HEAD) {
             SectionHead heading="history" {
                 Note { "newest first, times can be some minutes late" }
                 @if let Some(pager) = &pager {
@@ -299,7 +298,7 @@ fn changes<'a>(shown: &'a Shown) -> impl Renderable {
     let pager = pager(shown);
 
     maud! {
-        div id=(CHANGES) {
+        div #(CHANGES) {
             @if shown.changes.is_empty() {
                 Empty message=nothing;
             } @else {
@@ -317,17 +316,17 @@ fn changes<'a>(shown: &'a Shown) -> impl Renderable {
 #[component]
 fn change_row<'a>(change: &'a SiteChange, asked: &'a Asked) -> impl Renderable {
     maud! {
-        tr class="border-b border-line-soft" {
-            td class={ (CELL) " text-ink-muted md:whitespace-nowrap" } { (fmt::timestamp(change.at)) }
-            td class={ (CELL) " md:whitespace-nowrap" } { SystemLink system=(&change.system) asked=asked; }
+        tr.border-b.border-line-soft {
+            td.(CELL).text-ink-muted.md:whitespace-nowrap { (fmt::timestamp(change.at)) }
+            td.(CELL).md:whitespace-nowrap { SystemLink system=(&change.system) asked=asked; }
             // `w-full` makes this cell take the remaining width.
-            td class={ (CELL) " w-full text-ink-muted" } {
+            td.(CELL).w-full.text-ink-muted {
                 SiteName name=(&change.site);
                 " "
                 @if change.appeared {
-                    span class="text-kill" { "appeared" }
+                    span.text-kill { "appeared" }
                 } @else {
-                    span class="text-loss" { "gone" }
+                    span.text-loss { "gone" }
                 }
                 " "
                 @if !change.seen { (UNSEEN) }
@@ -347,7 +346,7 @@ fn change_row<'a>(change: &'a SiteChange, asked: &'a Asked) -> impl Renderable {
 
 #[component]
 fn site_name<'a>(name: &'a str) -> impl Renderable {
-    maud! { span class="text-ink-strong" { (name) } }
+    maud! { span.text-ink-strong { (name) } }
 }
 
 /// Renders a system that links to the same page for just that system.

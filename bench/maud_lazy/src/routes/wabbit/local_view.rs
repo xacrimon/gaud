@@ -85,7 +85,7 @@ fn watched(shown: &Local, live: &Live) -> impl ToHtml {
     let heading = html_lazy! { "in system: " (visit_view::pilots(history, Some(live.count))) };
     let note = html_lazy! {
         "besides " (names(&shown.by)) ", "
-        span class="text-kill" { "watched" }
+        span.text-kill { "watched" }
         " since " (Timestamp(live.since))
     };
     visit_view::panel(heading, note, Some(history), listed(shown, nobody))
@@ -95,7 +95,7 @@ fn unwatched(shown: &Local) -> impl ToHtml {
     let history = &shown.history;
     let nobody = "We can't see who is there without a character in the system.";
     let note = html_lazy! {
-        span class="text-loss" { "not watched right now" }
+        span.text-loss { "not watched right now" }
         // These visits are ended if the system stays unwatched for too long.
         @if !history.there.is_empty() {
             ", " (visit_view::pilots(history, None)) " when last watched, at "
@@ -113,13 +113,13 @@ fn listed(shown: &Local, nobody: &str) -> impl ToHtml {
         @if shown.history.there.is_empty() {
             (components::empty(nobody))
         } @else {
-            div class="border-b border-line font-mono text-xs" {
+            div.border-b.border-line.font-mono.text-xs {
                 @for (group, visits) in &several {
                     (members(shown, visits, name(group)))
                 }
                 @if !alone.is_empty() {
                     (members(shown, &alone, html_lazy! {
-                        span class="text-ink-muted" { "one per group" }
+                        span.text-ink-muted { "one per group" }
                     }))
                 }
             }
@@ -130,12 +130,12 @@ fn listed(shown: &Local, nobody: &str) -> impl ToHtml {
 fn name(group: &Group) -> impl ToHtml {
     html_lazy! {
         @if let Some(href) = &group.href {
-            a class="text-ink hover:text-accent" href=(href) { (group.name) }
+            a.text-ink.hover:text-accent href=(href) { (group.name) }
         } @else {
-            span class="text-ink-muted" { (group.name) }
+            span.text-ink-muted { (group.name) }
         }
         @if let Some(militia) = group.militia {
-            p class="text-ink-muted" { (militia) }
+            p.text-ink-muted { (militia) }
         }
     }
 }
@@ -145,18 +145,18 @@ fn members(shown: &Local, visits: &[&Visit], name: impl ToHtml) -> impl ToHtml {
     let watched = &shown.history.watched;
 
     html_lazy! {
-        div class="grid gap-x-4 gap-y-0.5 border-b border-line-soft px-4 py-1.5 last:border-0 \
-                   md:grid-cols-[16rem_1fr]" {
-            div class="flex items-baseline gap-2" {
-                span class="w-6 shrink-0 text-right text-ink-strong" { (visits.len()) }
+        div.grid.gap-x-4 ."gap-y-0.5".border-b.border-line-soft.px-4 ."py-1.5".last:border-0
+            ."md:grid-cols-[16rem_1fr]" {
+            div.flex.items-baseline.gap-2 {
+                span.w-6.shrink-0.text-right.text-ink-strong { (visits.len()) }
                 div { (name) }
             }
-            div class="flex flex-wrap gap-x-4 gap-y-0.5 max-md:pl-8" {
+            div.flex.flex-wrap.gap-x-4 ."gap-y-0.5".max-md:pl-8 {
                 @for visit in visits {
                     // This is the only place that shows the group of a pilot who is alone in it.
                     span title=[visit_view::group(&visit.pilot).map(|group| &group.name)] {
                         (visit_view::pilot(&visit.pilot))
-                        span class="text-ink-muted" { " " (visit_view::stay(watched, visit)) }
+                        span.text-ink-muted { " " (visit_view::stay(watched, visit)) }
                     }
                 }
             }

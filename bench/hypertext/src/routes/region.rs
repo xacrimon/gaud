@@ -17,7 +17,7 @@ pub fn show(cx: &App, found: &Region) -> impl Renderable {
                 stats=(&activity.stats)
                 sides=(Sides::KillsOnly) {
                 Facts {
-                    Fact label="Systems" { span class="font-mono" { (found.systems) } }
+                    Fact label="Systems" { span.font-mono { (found.systems) } }
                 }
             }
             EntityFeed entity=(KillEntity::Region)

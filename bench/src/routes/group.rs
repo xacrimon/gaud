@@ -11,7 +11,7 @@ pub fn show<'a>(cx: &'a App, found: &'a Group) -> Html<'a> {
         @layout::document(&found.name, false) {
             @components::hero(None, text!("group " (id)), &found.name, &activity.stats, Sides::Both) {
                 @components::facts {
-                    @components::fact("Types") { span class="font-mono" { (found.types) } }
+                    @components::fact("Types") { span.font-mono { (found.types) } }
                 }
             }
             @feed::render(KillEntity::Group, id, activity.show, &activity.feed, &activity.around)

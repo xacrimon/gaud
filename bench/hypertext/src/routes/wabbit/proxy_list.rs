@@ -50,7 +50,7 @@ pub fn list_refused(data: &Proxies) -> impl Renderable {
 #[component]
 fn added_proxies<'a>(added: &'a [Added], problem: Option<&'a str>) -> impl Renderable {
     maud! {
-        div id="skynet-proxies" {
+        div #skynet-proxies {
             Problem why=problem;
             @if added.is_empty() {
                 Empty message="No proxies yet.";
@@ -83,7 +83,7 @@ fn proxy_row<'a>(one: &'a Added) -> impl Renderable {
 #[component]
 fn proxy_lists<'a>(lists: &'a [ProxyList], problem: Option<&'a str>) -> impl Renderable {
     maud! {
-        div id="skynet-proxy-lists" {
+        div #skynet-proxy-lists {
             Problem why=problem;
             @if lists.is_empty() {
                 Empty message="No lists yet.";
@@ -102,11 +102,11 @@ fn list_row<'a>(one: &'a ProxyList) -> impl Renderable {
         Row {
             Name {
                 (one.url)
-                span class="block text-ink-muted" {
+                span.block.text-ink-muted {
                     "added " (fmt::timestamp(one.added_at)) " by " (one.added_by)
                 }
                 @if let Some(error) = &one.error {
-                    span class="block text-loss" { "last try failed: " (error) }
+                    span.block.text-loss { "last try failed: " (error) }
                 }
             }
             Cell { (fmt::number(one.size)) }

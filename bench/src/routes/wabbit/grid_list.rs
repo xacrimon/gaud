@@ -37,7 +37,7 @@ pub fn ordered<'a>(cx: &'a App, shown: &'a Grids) -> Html<'a> {
 #[component]
 fn listed(cx: &App, shown: &Grids) -> Html {
     html!(cx,
-        div id=(ID) {
+        div #(ID) {
             @listing::problem(shown.problem.as_deref())
             @watched(shown)
             @components::section_head("characters") {
@@ -55,7 +55,7 @@ fn listed(cx: &App, shown: &Grids) -> Html {
 #[component]
 fn watched(cx: &App, shown: &Grids) -> Html {
     html!(cx,
-        div id=(WATCHED) {
+        div #(WATCHED) {
             @if shown.watched.is_empty() {
                 @components::empty("No grids are being watched.")
             } @else {
@@ -72,7 +72,7 @@ fn watched(cx: &App, shown: &Grids) -> Html {
 #[component]
 fn idle(cx: &App, shown: &Grids) -> Html {
     html!(cx,
-        div id=(IDLE) {
+        div #(IDLE) {
             @if shown.idle.is_empty() {
                 @components::empty("No other characters are online.")
             } @else {
@@ -89,9 +89,9 @@ fn idle(cx: &App, shown: &Grids) -> Html {
 #[component]
 fn before(cx: &App, shown: &Grids) -> Html {
     html!(cx,
-        div id=(BEFORE) {
+        div #(BEFORE) {
             @if !shown.ended.is_empty() {
-                @components::section_head("watched before") {}
+                @components::section_head("watched before", None)
                 @listing::table_of(&["structure", "until"]) {
                     @for watch in &shown.ended {
                         @listing::row {
@@ -108,7 +108,7 @@ fn before(cx: &App, shown: &Grids) -> Html {
 #[component]
 pub fn link(cx: &App, watch: &Watch) -> Html {
     html!(cx,
-        a class="text-ink-strong hover:text-accent" href=(addresses::grid(watch.structure_id)) {
+        a.text-ink-strong."hover:text-accent" href=(addresses::grid(watch.structure_id)) {
             (watch.name)
         }
     )
@@ -146,17 +146,17 @@ fn ongoing(cx: &App, one: &Ongoing) -> Html {
 #[component]
 fn why_not(cx: &App, one: &Ongoing) -> Html {
     let Some(character) = &one.character else {
-        return html!(cx, span class="text-loss" { "not online" });
+        return html!(cx, span.text-loss { "not online" });
     };
     let place = place(character);
 
     match &one.progress {
-        Progress::Stuck(why) => html!(cx, span class="text-loss" { "gave up " (place) ": " (why) }),
+        Progress::Stuck(why) => html!(cx, span.text-loss { "gave up " (place) ": " (why) }),
         Progress::There(None) => html!(cx, "waiting for EVE"),
-        Progress::There(Some(problem)) => html!(cx, span class="text-loss" { (problem) }),
-        Progress::NoRoute => html!(cx, span class="text-loss" { "no route there, " (place) }),
+        Progress::There(Some(problem)) => html!(cx, span.text-loss { (problem) }),
+        Progress::NoRoute => html!(cx, span.text-loss { "no route there, " (place) }),
         Progress::OnTheWay(jumps) => html!(cx,
-            "on the way, " (jumps) @if *jumps == 1 { " jump" } @else { " jumps" } " left, " (place)
+            "on the way, " (fmt::counted(*jumps, "jump")) " left, " (place)
         ),
     }
 }
@@ -165,34 +165,32 @@ fn why_not(cx: &App, one: &Ongoing) -> Html {
 #[component]
 fn travel(cx: &App, idle: &[Character]) -> Html {
     html!(cx,
-        @listing::posting(
+        @listing::posting[..listing::ADDING](
             text!((addresses::GRIDS) "/travel"),
             ID,
-            Some(listing::ADDING),
             &[422],
             false,
         ) {
             @listing::failure("Could not send that character.")
-            label class=<LABEL> for="structure" { "send to a structure" }
-            div class="flex max-w-2xl flex-wrap gap-1.5" {
-                select class="h-[30px] border border-line-strong bg-bg px-2 font-mono text-xs"
+            label.<LABEL> for="structure" { "send to a structure" }
+            div.flex.max-w-2xl.flex-wrap.gap-1.5 {
+                select."h-[30px]".border.border-line-strong.bg-bg.px-2.font-mono.text-xs
                     name="character_id"
                     aria-label="character" {
                     @for character in idle {
                         option value=(character.id) { (character.name) }
                     }
                 }
-                input class=<FIELD>
-                    id="structure"
+                input.<FIELD> #structure
                     type="text"
                     name="structure"
                     placeholder="structure id, or a link copied from the game"
                     maxlength=(MAX_STRUCTURE)
                     autocomplete="off"
                     required;
-                button class=<SUBMIT> type="submit" { "go" }
+                button.<SUBMIT> type="submit" { "go" }
             }
-            p class="font-mono text-xs text-ink-muted" {
+            p.font-mono.text-xs.text-ink-muted {
                 "The character leaves its ship behind and flies there in its capsule, through high "
                 "security space where possible. It may get killed on the way."
             }
@@ -227,9 +225,9 @@ fn character(cx: &App, character: &Character) -> Html {
 #[component]
 fn watch(cx: &App, character: &Character) -> Html {
     html!(cx,
-        @listing::posting(&addresses::GRIDS, ID, None, &[422], false) {
+        @listing::posting(&addresses::GRIDS, ID, &[422], false) {
             input type="hidden" name="character_id" value=(character.id);
-            button class="font-mono text-xs text-ink-muted hover:text-accent" type="submit" { "watch" }
+            button.font-mono.text-xs.text-ink-muted."hover:text-accent" type="submit" { "watch" }
         }
     )
 }

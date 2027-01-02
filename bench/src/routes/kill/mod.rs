@@ -7,12 +7,12 @@ pub mod fitting;
 pub mod markup;
 
 use crate::{App, layout};
-use gaud::{Html, html};
+use gaud::{Html, html, text};
 use shared::routes::kill::shown::Killmail;
 
 pub fn show<'a>(cx: &'a App, killmail: &'a Killmail) -> Html<'a> {
     html!(cx,
-        @layout::document(&format!("Killmail {}", killmail.id), false) {
+        @layout::document(text!("Killmail " (killmail.id)), false) {
             @markup::render(killmail)
         }
     )

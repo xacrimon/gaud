@@ -5,12 +5,12 @@ pub use shared::routes::wabbit::marks::*;
 
 #[component]
 pub fn cyno_field() -> impl Renderable {
-    maud! { span class="size-3 rounded-full border-2 border-current text-cyno" {} }
+    maud! { span.size-3.rounded-full.border-2.border-current.text-cyno {} }
 }
 
 #[component]
 pub fn cyno_generator() -> impl Renderable {
-    maud! { span class="size-2.5 rotate-45 border-2 border-current text-cyno-generator" {} }
+    maud! { span."size-2.5".rotate-45.border-2.border-current.text-cyno-generator {} }
 }
 
 #[component]
@@ -20,5 +20,5 @@ pub fn interference(band: Band) -> impl Renderable {
         Band::Medium => "text-interference-medium",
         Band::High => "text-interference-high",
     };
-    maud! { span."size-3 rounded-full bg-current".(colour) {} }
+    maud! { span.size-3.rounded-full.bg-current.(colour) {} }
 }

@@ -40,7 +40,7 @@ pub fn ordered(shown: &Grids) -> impl Renderable {
 #[component]
 fn grid_list<'a>(shown: &'a Grids) -> impl Renderable {
     maud! {
-        div id=(ID) {
+        div #(ID) {
             Problem why=(shown.problem.as_deref());
             WatchedGrids shown=shown;
             SectionHead heading="characters" {
@@ -58,7 +58,7 @@ fn grid_list<'a>(shown: &'a Grids) -> impl Renderable {
 #[component]
 fn watched_grids<'a>(shown: &'a Grids) -> impl Renderable {
     maud! {
-        div id=(WATCHED) {
+        div #(WATCHED) {
             @if shown.watched.is_empty() {
                 Empty message="No grids are being watched.";
             } @else {
@@ -75,7 +75,7 @@ fn watched_grids<'a>(shown: &'a Grids) -> impl Renderable {
 #[component]
 fn idle_characters<'a>(shown: &'a Grids) -> impl Renderable {
     maud! {
-        div id=(IDLE) {
+        div #(IDLE) {
             @if shown.idle.is_empty() {
                 Empty message="No other characters are online.";
             } @else {
@@ -92,7 +92,7 @@ fn idle_characters<'a>(shown: &'a Grids) -> impl Renderable {
 #[component]
 fn watched_before<'a>(shown: &'a Grids) -> impl Renderable {
     maud! {
-        div id=(BEFORE) {
+        div #(BEFORE) {
             @if !shown.ended.is_empty() {
                 SectionHead heading="watched before" {}
                 Table headings=(&["structure", "until"]) {
@@ -111,7 +111,7 @@ fn watched_before<'a>(shown: &'a Grids) -> impl Renderable {
 #[component]
 pub fn grid_link<'a>(watch: &'a Watch) -> impl Renderable {
     maud! {
-        a class="text-ink-strong hover:text-accent" href=(addresses::grid(watch.structure_id)) {
+        a.text-ink-strong.hover:text-accent href=(addresses::grid(watch.structure_id)) {
             (watch.name)
         }
     }
@@ -150,16 +150,16 @@ fn why_not<'a>(one: &'a Ongoing) -> impl Renderable {
     maud! {
         @if let Some(character) = &one.character {
             @match &one.progress {
-                Progress::Stuck(why) => span class="text-loss" { "gave up " (place(character)) ": " (why) }
+                Progress::Stuck(why) => span.text-loss { "gave up " (place(character)) ": " (why) }
                 Progress::There(None) => "waiting for EVE",
-                Progress::There(Some(problem)) => span class="text-loss" { (problem) }
-                Progress::NoRoute => span class="text-loss" { "no route there, " (place(character)) }
+                Progress::There(Some(problem)) => span.text-loss { (problem) }
+                Progress::NoRoute => span.text-loss { "no route there, " (place(character)) }
                 Progress::OnTheWay(jumps) => {
                     "on the way, " (fmt::counted(*jumps, "jump")) " left, " (place(character))
                 }
             }
         } @else {
-            span class="text-loss" { "not online" }
+            span.text-loss { "not online" }
         }
     }
 }
@@ -174,26 +174,25 @@ fn travel<'a>(idle: &'a [Character]) -> impl Renderable {
             problems=(&[422])
             reset=false {
             Failure why="Could not send that character.";
-            label class=(LABEL) for="structure" { "send to a structure" }
-            div class="flex max-w-2xl flex-wrap gap-1.5" {
-                select class="h-[30px] border border-line-strong bg-bg px-2 font-mono text-xs"
+            label.(LABEL) for="structure" { "send to a structure" }
+            div.flex.max-w-2xl.flex-wrap."gap-1.5" {
+                select."h-[30px]".border.border-line-strong.bg-bg.px-2.font-mono.text-xs
                     name="character_id"
                     aria-label="character" {
                     @for character in idle {
                         option value=(character.id) { (character.name) }
                     }
                 }
-                input class=(FIELD)
-                    id="structure"
+                input #structure.(FIELD)
                     type="text"
                     name="structure"
                     placeholder="structure id, or a link copied from the game"
                     maxlength=(MAX_STRUCTURE)
                     autocomplete="off"
                     required;
-                button class=(SUBMIT) type="submit" { "go" }
+                button.(SUBMIT) type="submit" { "go" }
             }
-            p class="font-mono text-xs text-ink-muted" {
+            p.font-mono.text-xs.text-ink-muted {
                 "The character leaves its ship behind and flies there in its capsule, through high "
                 "security space where possible. It may get killed on the way."
             }
@@ -233,7 +232,7 @@ fn watch_form(character_id: u64) -> impl Renderable {
     maud! {
         Posting post=(addresses::GRIDS) target=ID class=(None) problems=(&[422]) reset=false {
             input type="hidden" name="character_id" value=(character_id);
-            button class="font-mono text-xs text-ink-muted hover:text-accent" type="submit" { "watch" }
+            button.font-mono.text-xs.text-ink-muted.hover:text-accent type="submit" { "watch" }
         }
     }
 }

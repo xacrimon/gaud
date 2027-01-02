@@ -20,9 +20,9 @@ pub fn result_list(search: &Search) -> impl ToHtml {
         } @else if search.items.is_empty() {
             (message("No matches."))
         } @else {
-            ul class=(FRAME) {
+            ul.(FRAME) {
                 @for (index, item) in search.items.iter().enumerate() {
-                    li class="border-b border-line-soft last:border-0" { (result(item, index == 0)) }
+                    li.border-b.border-line-soft.last:border-0 { (result(item, index == 0)) }
                 }
             }
         }
@@ -31,7 +31,7 @@ pub fn result_list(search: &Search) -> impl ToHtml {
 
 fn message(text: &str) -> impl ToHtml {
     html_lazy! {
-        div class={ (FRAME) " px-2.5 py-1.5 text-ink-muted" } { (text) }
+        div.(FRAME)."px-2.5"."py-1.5".text-ink-muted { (text) }
     }
 }
 
@@ -41,18 +41,18 @@ fn message(text: &str) -> impl ToHtml {
 /// arrow keys and the mouse.
 fn result(item: &Item, active: bool) -> impl ToHtml {
     html_lazy! {
-        a class="flex items-center gap-2.5 px-2.5 py-1 data-active:bg-line"
+        a.flex.items-center."gap-2.5"."px-2.5".py-1.data-active:bg-line
             href={ "/" (item.kind.path()) "/" (item.id) }
             data-active[active] {
             (picture(item))
-            span class="min-w-0 grow truncate font-medium text-ink-strong" { (item.name) }
+            span.min-w-0.grow.truncate.font-medium.text-ink-strong { (item.name) }
             @if item.closed {
                 (components::gone_tag(match item.kind {
                     Kind::Character => "deleted",
                     _ => "closed",
                 }))
             }
-            span class="font-mono text-[11px] text-ink-muted" { (item.kind.text()) }
+            span.font-mono."text-[11px]".text-ink-muted { (item.kind.text()) }
         }
     }
 }

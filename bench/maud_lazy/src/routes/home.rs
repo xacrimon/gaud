@@ -12,7 +12,7 @@ pub fn show(app: &App, home: &Home) -> impl ToHtml {
         "Home",
         false,
         html_lazy! {
-            h1 class="sr-only" { "etel, an EVE Online killboard" }
+            h1.sr-only { "etel, an EVE Online killboard" }
             (feed::render_latest(&home.feed, &home.around, &panel))
         },
     )
@@ -20,7 +20,7 @@ pub fn show(app: &App, home: &Home) -> impl ToHtml {
 
 fn post_form() -> impl ToHtml {
     html_lazy! {
-        form class="flex flex-col gap-1.5 px-4 py-3"
+        form.flex.flex-col."gap-1.5".px-4.py-3
             hx-on::after:request="if (ctx.response.status < 400) this.reset()"
             // This is the response for an invalid URL. Any other failure shows the template.
             hx-status:422="swap:innerHTML"
@@ -29,17 +29,16 @@ fn post_form() -> impl ToHtml {
             template data-failure {
                 (notice(false, "Could not queue that killmail. Try again shortly."))
             }
-            label class=(LABEL) for="post-killmail-url" { "ESI killmail URL" }
-            div class="flex gap-1.5" {
-                input class=(FIELD)
-                    id="post-killmail-url"
+            label.(LABEL) for="post-killmail-url" { "ESI killmail URL" }
+            div.flex."gap-1.5" {
+                input.(FIELD) #post-killmail-url
                     type="text"
                     name="url"
                     placeholder="https://esi.evetech.net/killmails/..."
                     required;
-                button class=(SUBMIT) type="submit" { "queue" }
+                button.(SUBMIT) type="submit" { "queue" }
             }
-            div id="post-killmail-result" {}
+            div #post-killmail-result {}
         }
     }
 }

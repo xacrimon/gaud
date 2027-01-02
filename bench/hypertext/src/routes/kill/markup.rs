@@ -17,7 +17,6 @@ const ICON_CHARGE: u32 = 24;
 // The size of attacker portraits and ships.
 const ICON_ATTACKER: u32 = 64;
 
-const MONO: &str = "font-mono";
 const ACTION: &str = "border border-line-strong px-2 py-0.5 font-mono text-xs font-medium text-ink \
      hover:border-accent hover:text-accent";
 const ITEM_GRID: &str =
@@ -28,10 +27,10 @@ pub fn kill_page<'a>(killmail: &'a Killmail) -> impl Renderable {
     let fitted = fitting::on_wheel(&killmail.items);
 
     maud! {
-        div class="grid items-start lg:grid-cols-[minmax(0,1fr)_28rem]" {
-            div class="min-w-0 border-line lg:border-r" {
-                section class="flex flex-wrap border-b border-line" {
-                    div class="max-w-full p-4" {
+        div.grid.items-start."lg:grid-cols-[minmax(0,1fr)_28rem]" {
+            div.min-w-0.border-line.lg:border-r {
+                section.flex.flex-wrap.border-b.border-line {
+                    div.max-w-full.p-4 {
                         Wheel hull=(killmail.hull)
                             hull_name=(&killmail.ship.name)
                             fitted=(&fitted)
@@ -53,13 +52,13 @@ fn victim<'a>(killmail: &'a Killmail) -> impl Renderable {
     let place = killmail.system.name.replace(' ', "_");
 
     maud! {
-        div class="flex min-w-0 flex-[1_1_20rem] flex-col border-line md:border-l" {
-            div class="flex gap-3.5 border-b border-line p-4" {
+        div.flex.min-w-0 ."flex-[1_1_20rem]".flex-col.border-line.md:border-l {
+            div.flex."gap-3.5".border-b.border-line.p-4 {
                 // Structures, starbases and customs offices have no pilot.
                 PartyIcon character=(victim.character.as_ref()) ship=(Some(ship)) px=ICON_HERO;
-                div class="flex min-w-0 flex-col gap-1.5" {
-                    div class="font-mono text-xs text-ink-muted" { "kill " (killmail.id) }
-                    h1 class="truncate text-[22px] font-semibold" {
+                div.flex.min-w-0.flex-col."gap-1.5" {
+                    div.font-mono.text-xs.text-ink-muted { "kill " (killmail.id) }
+                    h1.truncate."text-[22px]".font-semibold {
                         PartyName character=(victim.character.as_ref())
                             ship=(Some(ship))
                             unknown="Unknown pilot"
@@ -88,9 +87,9 @@ fn victim<'a>(killmail: &'a Killmail) -> impl Renderable {
                     @if let Some(group) = &killmail.ship_group {
                         " "
                         @if let Some(href) = &killmail.ship_group_href {
-                            a class="text-ink-muted hover:text-accent" href=(href) { (group) }
+                            a.text-ink-muted.hover:text-accent href=(href) { (group) }
                         } @else {
-                            span class="text-ink-muted" { (group) }
+                            span.text-ink-muted { (group) }
                         }
                     }
                 }
@@ -98,38 +97,38 @@ fn victim<'a>(killmail: &'a Killmail) -> impl Renderable {
                 @if let Some(location) = &killmail.location {
                     Detail label="Location" {
                         (location.name)
-                        span class="font-mono text-xs text-ink-muted" {
+                        span.font-mono.text-xs.text-ink-muted {
                             " " (fmt::distance(location.distance))
                         }
                     }
                 }
-                Detail label="Time" { span class=(MONO) { (fmt::timestamp(killmail.time)) } }
-                Detail label="Damage" { span class=(MONO) { (fmt::number(killmail.damage_taken)) } }
-                Detail label="Attackers" { span class=(MONO) { (killmail.attacker_count) } }
+                Detail label="Time" { span.font-mono { (fmt::timestamp(killmail.time)) } }
+                Detail label="Damage" { span.font-mono { (fmt::number(killmail.damage_taken)) } }
+                Detail label="Attackers" { span.font-mono { (killmail.attacker_count) } }
                 @if let Some(war_id) = killmail.war_id {
-                    Detail label="War" { span class=(MONO) { (war_id) } }
+                    Detail label="War" { span.font-mono { (war_id) } }
                 }
             }
-            div class="mt-auto" {
+            div.mt-auto {
                 @if let Some(worth) = &killmail.worth {
-                    div class="flex border-t border-line" {
+                    div.flex.border-t.border-line {
                         Value label="Total" value=(worth.dropped + worth.destroyed) colour="text-accent";
                         Value label="Destroyed" value=(worth.destroyed) colour="text-loss";
                         Value label="Dropped" value=(worth.dropped) colour="text-kill";
                     }
                 }
-                div class="flex flex-wrap gap-1 border-t border-line px-4 py-2" {
+                div.flex.flex-wrap.gap-1.border-t.border-line.px-4.py-2 {
                     // The script copies `data-copy` on click.
-                    button class=(ACTION)
+                    button.(ACTION)
                         type="button"
                         data-copy=(eft::export(&ship.name, &pilot.name, &killmail.items, killmail.slots)) {
                         "copy EFT"
                     }
-                    a class=(ACTION)
+                    a.(ACTION)
                         href={ "https://esi.evetech.net/killmails/" (killmail.id) "/" (killmail.hash) "/" } {
                         "ESI json"
                     }
-                    a class=(ACTION) href={ "https://evemaps.dotlan.net/system/" (place) } { "dotlan" }
+                    a.(ACTION) href={ "https://evemaps.dotlan.net/system/" (place) } { "dotlan" }
                 }
             }
         }
@@ -140,9 +139,9 @@ fn victim<'a>(killmail: &'a Killmail) -> impl Renderable {
 #[component]
 fn value(label: &'static str, value: f64, colour: &'static str) -> impl Renderable {
     maud! {
-        div class="flex-1 border-r border-line px-4 py-2.5 last:border-r-0" {
-            div class=(LABEL) { (label) }
-            span."mt-0.5 block font-mono text-[15px]".(colour) { (fmt::isk(value)) }
+        div.flex-1.border-r.border-line.px-4 ."py-2.5".last:border-r-0 {
+            div.(LABEL) { (label) }
+            span."mt-0.5".block.font-mono."text-[15px]".(colour) { (fmt::isk(value)) }
         }
     }
 }
@@ -158,8 +157,8 @@ fn items_panel<'a>(killmail: &'a Killmail) -> impl Renderable {
     maud! {
         Panel heading="Items"
             note=(maud! { (fmt::number(dropped)) " dropped - " (fmt::number(destroyed)) " destroyed" }) {
-            div class="overflow-x-auto" {
-                div class="min-w-[32rem]" {
+            div.overflow-x-auto {
+                div."min-w-[32rem]" {
                     // The items are already sorted by slot.
                     @for group in rows.chunk_by(|a, b| a.slot == b.slot) {
                         ItemGroup items=group;
@@ -177,10 +176,11 @@ fn item_group<'a>(items: &'a [&'a Item]) -> impl Renderable {
 
     maud! {
         section {
-            h3 class={ (LABEL) " flex justify-between gap-3 border-b border-line-soft bg-surface px-4 py-1.5" } {
+            h3.(LABEL).flex.justify-between.gap-3.border-b.border-line-soft.bg-surface.px-4
+                ."py-1.5" {
                 (items[0].slot.heading())
                 @if total > 0.0 {
-                    span class="tracking-normal normal-case" { (fmt::isk(total)) }
+                    span.tracking-normal.normal-case { (fmt::isk(total)) }
                 }
             }
             ul {
@@ -195,28 +195,28 @@ fn item_group<'a>(items: &'a [&'a Item]) -> impl Renderable {
 #[component]
 fn item_row<'a>(item: &'a Item) -> impl Renderable {
     maud! {
-        div.(ITEM_GRID)."border-b border-line-soft"."h-[30px]"[item.loaded]."h-[38px]"[!item.loaded] {
-            div class="flex justify-center" {
+        div.(ITEM_GRID).border-b.border-line-soft."h-[30px]"[item.loaded]."h-[38px]"[!item.loaded] {
+            div.flex.justify-center {
                 IconImage icon=(Icon::art(item.type_id, item.art))
                     px=(if item.loaded { ICON_CHARGE } else { ICON_ITEM });
             }
             span.truncate.text-ink[item.loaded].text-ink-strong[!item.loaded] { (item.name) }
             // The quantity is hidden if it's 1, or 0, which is what loaded charges have.
-            span class="text-right font-mono text-xs" {
+            span.text-right.font-mono.text-xs {
                 @if item.quantity > 1 { "x" (fmt::number(item.quantity)) }
             }
             @if item.dropped {
-                span class={ (TAG) " text-kill" } { "dropped" }
+                span.(TAG).text-kill { "dropped" }
             } @else {
-                span class={ (TAG) " text-loss" } { "destroyed" }
+                span.(TAG).text-loss { "destroyed" }
             }
             // A value of zero is hidden. It means the item has no price or isn't counted.
-            span class="text-right font-mono text-ink-strong" {
+            span.text-right.font-mono.text-ink-strong {
                 (item.value.filter(|value| *value > 0.0).map(fmt::isk))
             }
         }
         @if !item.contents.is_empty() {
-            ul class="ml-8 border-l border-line" {
+            ul.ml-8.border-l.border-line {
                 @for content in &item.contents {
                     li { ItemRow item=content; }
                 }
@@ -240,8 +240,8 @@ fn attackers_panel<'a>(killmail: &'a Killmail) -> impl Renderable {
                     @let everyone = attribute! { "/kill/" (killmail.id) "?attackers=all" };
                     // htmx replaces the link with the rest of the list. Without htmx it opens
                     // a page with all of them.
-                    a class="block border-b border-line-soft px-4 py-2 font-mono text-xs text-accent \
-                             hover:text-accent-strong"
+                    a.block.border-b.border-line-soft.px-4.py-2.font-mono.text-xs.text-accent
+                        .hover:text-accent-strong
                         href=(everyone)
                         hx-get={ "/_/kill/" (killmail.id) "/attackers" }
                         hx-push-url=(everyone)
@@ -290,34 +290,34 @@ fn attacker_row<'a>(attacker: &'a Attacker, damage_taken: u64, top: bool) -> imp
         (damage_taken > 0).then(|| attacker.damage_done as f64 / damage_taken as f64 * 100.0);
 
     maud! {
-        div class="flex items-center gap-2.5 border-b border-line-soft px-4 py-2" {
+        div.flex.items-center."gap-2.5".border-b.border-line-soft.px-4.py-2 {
             PartyIcon character=(party.character.as_ref()) ship=ship px=ICON_ATTACKER;
             @if let Some(flown) = flown {
                 IconImage icon=(Icon::of_type(flown.id)) px=ICON_ATTACKER;
             } @else {
-                div class="shrink-0" style={ "width:" (ICON_ATTACKER) "px" } {}
+                div.shrink-0 style={ "width:" (ICON_ATTACKER) "px" } {}
             }
-            div class="flex min-w-0 flex-1 flex-col gap-0.5" {
-                div class="flex items-baseline gap-2" {
-                    div class="min-w-0 truncate font-medium" {
+            div.flex.min-w-0.flex-1.flex-col."gap-0.5" {
+                div.flex.items-baseline.gap-2 {
+                    div.min-w-0.truncate.font-medium {
                         PartyName character=(party.character.as_ref())
                             ship=ship
                             unknown="Unknown attacker"
                             ship_href=(attacker.ship_href.as_deref());
                     }
                     @if attacker.final_blow {
-                        span class={ (TAG) " shrink-0 text-accent" } { "final blow" }
+                        span.(TAG).shrink-0.text-accent { "final blow" }
                     }
                     @if top && attacker.damage_done > 0 {
-                        span class={ (TAG) " shrink-0 text-accent" } { "top dmg" }
+                        span.(TAG).shrink-0.text-accent { "top dmg" }
                     }
                 }
                 Affiliations party=party;
                 @if flown.is_some() || weapon.is_some() {
-                    div class="truncate text-xs text-ink-muted" {
+                    div.truncate.text-xs.text-ink-muted {
                         @if let Some(flown) = flown {
                             @if let Some(href) = &attacker.ship_href {
-                                a class="hover:text-accent" href=(href) { (flown.name) }
+                                a.hover:text-accent href=(href) { (flown.name) }
                             } @else {
                                 (flown.name)
                             }
@@ -327,10 +327,10 @@ fn attacker_row<'a>(attacker: &'a Attacker, damage_taken: u64, top: bool) -> imp
                     }
                 }
             }
-            div class="flex w-[68px] shrink-0 flex-col items-end font-mono" {
-                span class="text-ink-strong" { (fmt::number(attacker.damage_done)) }
+            div.flex."w-[68px]".shrink-0.flex-col.items-end.font-mono {
+                span.text-ink-strong { (fmt::number(attacker.damage_done)) }
                 @if let Some(share) = share {
-                    span class="text-xs text-ink-muted" { (Fixed(share, 1)) "%" }
+                    span.text-xs.text-ink-muted { (Fixed(share, 1)) "%" }
                 }
             }
         }

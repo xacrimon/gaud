@@ -41,7 +41,7 @@ pub fn history_page(app: &App, found: &History) -> impl ToHtml {
                 (components::note("newest first"))
                 (components::actions(scroller))
             }))
-            form class="flex flex-col gap-3 border-b border-line px-4 py-3" action=(addresses::HISTORY) {
+            form.flex.flex-col.gap-3.border-b.border-line.px-4.py-3 action=(addresses::HISTORY) {
                 (filter_fields::render(&asked.typed, &asked.mistakes, &[Source::Map], true, "history"))
                 (paging::period_row(app.now, &asked.scrolled.period, |since, until| {
                     asked.link(addresses::HISTORY, &[("from", since), ("until", until)])
@@ -67,17 +67,17 @@ fn row(change: &Change, asked: &Asked) -> impl ToHtml {
     let level = if gone { change.was } else { change.now };
 
     html_lazy! {
-        tr class="border-b border-line-soft" {
-            td class={ (CELL) " text-ink-muted md:whitespace-nowrap" } { (Timestamp(change.at)) }
-            td class={ (CELL) " md:whitespace-nowrap" } { (system(&change.system, asked)) }
+        tr.border-b.border-line-soft {
+            td.(CELL).text-ink-muted.md:whitespace-nowrap { (Timestamp(change.at)) }
+            td.(CELL).md:whitespace-nowrap { (system(&change.system, asked)) }
             // `w-full` makes this cell take the remaining width.
-            td class={ (CELL) " w-full" } {
-                div class="flex items-center gap-2.5" {
+            td.(CELL).w-full {
+                div.flex.items-center."gap-2.5" {
                     span.flex.size-4.shrink-0.items-center.justify-center.opacity-35[gone] {
                         (mark(change.kind, level))
                     }
-                    span class="text-ink-muted" {
-                        span class="text-ink-strong" {
+                    span.text-ink-muted {
+                        span.text-ink-strong {
                             (changed(change.kind, change.was, change.now, change.most))
                         }
                         @if !change.seen {

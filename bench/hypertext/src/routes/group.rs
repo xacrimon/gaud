@@ -17,7 +17,7 @@ pub fn show(cx: &App, found: &Group) -> impl Renderable {
                 stats=(&activity.stats)
                 sides=(Sides::Both) {
                 Facts {
-                    Fact label="Types" { span class="font-mono" { (found.types) } }
+                    Fact label="Types" { span.font-mono { (found.types) } }
                 }
             }
             EntityFeed entity=(KillEntity::Group)

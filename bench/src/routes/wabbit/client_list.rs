@@ -39,7 +39,7 @@ fn render(cx: &App, data: &Clients) -> Html {
 #[component]
 fn listed(cx: &App, data: &Clients) -> Html {
     html!(cx,
-        div id="skynet-clients" {
+        div #skynet-clients {
             @if let Some((name, token)) = &data.new {
                 @token_once(name, token)
             }
@@ -68,26 +68,23 @@ fn listed(cx: &App, data: &Clients) -> Html {
 
 #[component]
 fn character_row(cx: &App, character: &Character) -> Html {
-    let since = fmt::timestamp(character.since);
-    let state = html!(cx,
-        @if let Some(problem) = &character.problem {
-            span class="text-loss" { "offline" }
-            " since " (since) ": " (problem)
-        } @else {
-            span class="text-kill" { "online" }
-            " since " (since)
-        }
-    );
-
     html!(cx,
         @listing::row {
             @listing::name { (character.name) }
             @listing::cell { (character.client) }
             @listing::cell {
                 (character.node)
-                @if character.shared { span class="text-loss" { " shared" } }
+                @if character.shared { span.text-loss { " shared" } }
             }
-            @listing::cell { (state) }
+            @listing::cell {
+                @if character.problem.is_some() {
+                    span.text-loss { "offline" }
+                } @else {
+                    span.text-kill { "online" }
+                }
+                " since " (fmt::timestamp(character.since))
+                @if let Some(problem) = &character.problem { ": " (problem) }
+            }
         }
     )
 }
@@ -96,11 +93,11 @@ fn character_row(cx: &App, character: &Character) -> Html {
 #[component]
 fn token_once(cx: &App, name: &str, token: &str) -> Html {
     html!(cx,
-        div class="border-b border-line bg-kill-surface px-4 py-3 font-mono text-xs" {
-            p class="text-ink" {
-                "The token for " span class="text-ink-strong" { (name) } ". It won't be shown again."
+        div.border-b.border-line.bg-kill-surface.px-4.py-3.font-mono.text-xs {
+            p.text-ink {
+                "The token for " span.text-ink-strong { (name) } ". It won't be shown again."
             }
-            code class="mt-1.5 block select-all text-[13px] text-kill" { "SKYNET_TOKEN=" (token) }
+            code.mt-1.5.block.select-all."text-[13px]".text-kill { "SKYNET_TOKEN=" (token) }
         }
     )
 }
@@ -113,7 +110,7 @@ fn row(cx: &App, client: &Client) -> Html {
             @listing::cell { (fmt::timestamp(client.registered_at)) " by " (client.registered_by) }
             @listing::cell {
                 @if client.connected {
-                    span class="text-kill" { "connected" }
+                    span.text-kill { "connected" }
                 } @else if let Some(seen) = client.last_seen_at {
                     (fmt::timestamp(seen))
                 } @else {

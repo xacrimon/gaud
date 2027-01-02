@@ -38,7 +38,7 @@ fn about(character: &Character) -> impl ToHtml {
     let corporation = &character.corporation;
     html_lazy! {
         @if character.deleted {
-            div class="flex" { (components::gone_tag("deleted")) }
+            div.flex { (components::gone_tag("deleted")) }
         }
         (components::logo_link(
             Icon::corporation(corporation.id),
@@ -55,7 +55,7 @@ fn about(character: &Character) -> impl ToHtml {
         }
         (components::facts(html_lazy! {
             (components::fact("Security", html_lazy! {
-                span class="font-mono" {
+                span.font-mono {
                     @match character.security_status {
                         Some(status) => (format_args!("{status:.2}")),
                         None => "Unknown",
@@ -63,7 +63,7 @@ fn about(character: &Character) -> impl ToHtml {
                 }
             }))
             (components::fact("Born", html_lazy! {
-                span class="font-mono" { (Date(character.birthday)) }
+                span.font-mono { (Date(character.birthday)) }
             }))
         }))
     }

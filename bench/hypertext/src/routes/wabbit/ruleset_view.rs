@@ -37,11 +37,12 @@ fn ruleset_page<'a>(cx: &'a App, data: &'a Shown) -> impl Renderable {
     let wanted: Vec<bool> = data.subscriptions.iter().map(|(_, sound)| *sound).collect();
 
     maud! {
-        div id=(TARGET) {
+        div #(TARGET) {
             SectionHead heading=(&ruleset.name) {
                 Note { "by " (ruleset.owner.as_deref().unwrap_or("nobody")) }
                 Actions {
-                    a class="font-mono text-xs text-ink-muted hover:text-accent" href=(addresses::RULESETS) {
+                    a.font-mono.text-xs.text-ink-muted.hover:text-accent
+                        href=(addresses::RULESETS) {
                         "all rulesets"
                     }
                 }
@@ -64,7 +65,7 @@ fn ruleset_page<'a>(cx: &'a App, data: &'a Shown) -> impl Renderable {
 #[component]
 fn rename<'a>(ruleset: &'a Ruleset, path: &'a str) -> impl Renderable {
     maud! {
-        details class="border-b border-line px-4 py-2" {
+        details.border-b.border-line.px-4.py-2 {
             Unfold text="rename";
             Posting post=(attribute! { (path) "/rename" })
                 target=TARGET
@@ -72,7 +73,7 @@ fn rename<'a>(ruleset: &'a Ruleset, path: &'a str) -> impl Renderable {
                 problems=(&[422])
                 reset=false {
                 Failure why="Could not rename the ruleset.";
-                input class=(FIELD)
+                input.(FIELD)
                     type="text"
                     name="name"
                     aria-label="name"
@@ -81,7 +82,7 @@ fn rename<'a>(ruleset: &'a Ruleset, path: &'a str) -> impl Renderable {
                     pattern=r".*\S.*"
                     autocomplete="off"
                     required;
-                button class=(SUBMIT) type="submit" { "rename" }
+                button.(SUBMIT) type="submit" { "rename" }
             }
         }
     }
@@ -89,7 +90,7 @@ fn rename<'a>(ruleset: &'a Ruleset, path: &'a str) -> impl Renderable {
 
 #[component]
 fn unfold(text: &'static str) -> impl Renderable {
-    maud! { summary class="cursor-pointer font-mono text-xs text-ink-muted hover:text-accent" { (text) } }
+    maud! { summary.cursor-pointer.font-mono.text-xs.text-ink-muted.hover:text-accent { (text) } }
 }
 
 #[component]
@@ -104,7 +105,7 @@ fn rules<'a>(
             Empty message="No rules yet. There are no alerts without rules.";
         } @else {
             div {
-                p class={ "border-b border-line-soft px-4 py-2 " (NOTE) } {
+                p.border-b.border-line-soft.px-4.py-2 .(NOTE) {
                     "Rules are checked in order, and only the first one that matches applies. Rules that "
                     "count pilots are separate. They count everyone who isn't ignored by a rule above them."
                 }
@@ -127,23 +128,24 @@ fn rule_item<'a>(
     mistyped: Option<&'a Mistyped>,
 ) -> impl Renderable {
     let path = format!("{path}/rules/{}", rule.id);
-    let ignores = rule.typed.effect == Effect::Ignore;
 
     maud! {
-        li class="border-b border-line-soft px-4 py-2 font-mono text-xs" {
-            div class="flex items-baseline gap-3" {
-                span class="w-5 shrink-0 text-right text-ink-muted" { (at) }
-                div class="min-w-0 grow wrap-anywhere" {
-                    span class="font-semibold text-ink-strong" { (rule.typed.name) }
-                    p class="text-ink-muted" {
-                        span class=(if ignores { "text-loss" } else { "text-kill" }) {
-                            @if ignores { "ignore" } @else { "alert on" }
+        li.border-b.border-line-soft.px-4.py-2.font-mono.text-xs {
+            div.flex.items-baseline.gap-3 {
+                span.w-5.shrink-0.text-right.text-ink-muted { (at) }
+                div.min-w-0.grow.wrap-anywhere {
+                    span.font-semibold.text-ink-strong { (rule.typed.name) }
+                    p.text-ink-muted {
+                        @if rule.typed.effect == Effect::Ignore {
+                            span.text-loss { "ignore" }
+                        } @else {
+                            span.text-kill { "alert on" }
                         }
                         About typed=(&rule.typed.filter) count=(rule.count);
                     }
                 }
                 @if may_change {
-                    div class="flex shrink-0 gap-3" {
+                    div.flex.shrink-0.gap-3 {
                         @if at > 1 {
                             Action name="move up"
                                 post=(attribute_borrow! { (path) "/up" })
@@ -178,7 +180,7 @@ fn change_rule<'a>(
     };
 
     maud! {
-        details class="mt-1 ml-8" open[wrong.is_some()] {
+        details.mt-1.ml-8 open[wrong.is_some()] {
             Unfold text="change";
             Editor post=path
                 id=(&id)
@@ -199,7 +201,7 @@ fn about<'a>(typed: &'a Typed, count: Option<Count>) -> impl Renderable {
         @for (what, text) in &parts {
             @if !text.is_empty() {
                 @if what.is_empty() { " " } @else { " " (what) " " }
-                span class="text-ink" { (text) }
+                span.text-ink { (text) }
             }
         }
     }
@@ -220,7 +222,7 @@ fn new_rule<'a>(path: &'a str, mistyped: Option<&'a Mistyped>) -> impl Renderabl
     let count = wrong.map(|wrong| wrong.count.clone()).unwrap_or_default();
 
     maud! {
-        details class="border-b border-line px-4 py-3" open[wrong.is_some()] {
+        details.border-b.border-line.px-4.py-3 open[wrong.is_some()] {
             Unfold text="add a rule";
             Editor post=(&post)
                 id="rule-new"
@@ -251,11 +253,10 @@ fn editor<'a>(
             problems=(&[422])
             reset=false {
             Failure why="Could not save the rule.";
-            div class="flex flex-wrap gap-3" {
-                div class="flex min-w-48 grow flex-col gap-1" {
-                    label class=(LABEL) for={ (id) "-name" } { "name" }
-                    input class={ (FIELD) " flex-none" }
-                        id={ (id) "-name" }
+            div.flex.flex-wrap.gap-3 {
+                div.flex.min-w-48.grow.flex-col.gap-1 {
+                    label.(LABEL) for={ (id) "-name" } { "name" }
+                    input #{ (id) "-name" }.(FIELD).flex-none
                         type="text"
                         name="name"
                         value=(typed.name)
@@ -264,9 +265,9 @@ fn editor<'a>(
                         autocomplete="off"
                         required;
                 }
-                div class="flex flex-col gap-1" {
-                    label class=(LABEL) for={ (id) "-effect" } { "then" }
-                    select class={ (FIELD) " flex-none" } id={ (id) "-effect" } name="effect" {
+                div.flex.flex-col.gap-1 {
+                    label.(LABEL) for={ (id) "-effect" } { "then" }
+                    select #{ (id) "-effect" }.(FIELD).flex-none name="effect" {
                         @for one in Effect::EVERY {
                             option value=(one.value()) selected[one == typed.effect] { (one.value()) }
                         }
@@ -275,9 +276,9 @@ fn editor<'a>(
             }
             FilterFields typed=(&typed.filter) mistakes=mistakes sources=(&Source::EVERY) places=true id=id;
             CountFields typed=count mistakes=mistakes id=id;
-            div class="flex items-center gap-3" {
-                button class=(SUBMIT) type="submit" { (submit) }
-                p."font-mono text-xs"."text-loss"[problem.is_some()]."text-ink-muted"[problem.is_none()] {
+            div.flex.items-center.gap-3 {
+                button.(SUBMIT) type="submit" { (submit) }
+                p.font-mono.text-xs.text-loss[problem.is_some()].text-ink-muted[problem.is_none()] {
                     (problem.unwrap_or("Fields that are left empty match anything."))
                 }
             }
@@ -319,9 +320,9 @@ fn desktop_alerts<'a>(sound: Option<bool>, path: &'a str) -> impl Renderable {
             ))
             problems=(&[422])
             reset=false {
-            span class="text-ink-strong" { (text) }
+            span.text-ink-strong { (text) }
             @for (alerts, name) in choices {
-                button class="text-ink-muted hover:text-accent" type="submit" name="alerts" value=(alerts) {
+                button.text-ink-muted.hover:text-accent type="submit" name="alerts" value=(alerts) {
                     (name)
                 }
             }
@@ -353,9 +354,9 @@ fn discord<'a>(
             }
         }
         @if own.is_empty() {
-            p class={ "px-4 py-3 " (NOTE) } {
+            p.px-4.py-3 .(NOTE) {
                 "To post these alerts to a channel, "
-                a class="text-ink hover:text-accent" href=(addresses::RULESETS) { "add a webhook" }
+                a.text-ink.hover:text-accent href=(addresses::RULESETS) { "add a webhook" }
                 " first."
             }
         } @else {
@@ -392,21 +393,21 @@ fn attach<'a>(own: &'a [Webhook], path: &'a str) -> impl Renderable {
             problems=(&[422])
             reset=false {
             Failure why="Could not add that webhook.";
-            label class=(LABEL) for="attach-webhook" { "post to one of your webhooks" }
-            div class="flex max-w-3xl flex-wrap gap-1.5" {
-                select class=(FIELD) id="attach-webhook" name="webhook_id" {
+            label.(LABEL) for="attach-webhook" { "post to one of your webhooks" }
+            div.flex.max-w-3xl.flex-wrap."gap-1.5" {
+                select #attach-webhook.(FIELD) name="webhook_id" {
                     @for one in own {
                         option value=(one.id) { (one.name) }
                     }
                 }
-                input class=(FIELD)
+                input.(FIELD)
                     type="text"
                     name="mention"
                     aria-label="who to ping"
                     placeholder="ping: @here, @everyone, <@&role id>"
                     maxlength=(MAX_MENTION)
                     autocomplete="off";
-                button class=(SUBMIT) type="submit" { "add" }
+                button.(SUBMIT) type="submit" { "add" }
             }
         }
     }

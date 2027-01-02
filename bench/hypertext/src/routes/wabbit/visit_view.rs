@@ -49,7 +49,7 @@ fn moved<'a>(how: How, place: Option<&'a str>) -> impl Renderable {
     };
 
     maud! {
-        span class=(colour) {
+        span.(colour) {
             @if let Some((words, to)) = jumped_to {
                 (words) " " (to)
             } @else {
@@ -58,7 +58,7 @@ fn moved<'a>(how: How, place: Option<&'a str>) -> impl Renderable {
             @if how.is_to_ship() { " the ship" }
         }
         @if let Some(place) = place {
-            span class="text-ink-muted" { " " (place) }
+            span.text-ink-muted { " " (place) }
         }
     }
 }
@@ -104,7 +104,7 @@ pub fn there_panel<'a, N: Renderable, R: Renderable>(
     let reported = reported.filter(|history| !history.there.is_empty());
 
     maud! {
-        div id=(THERE) {
+        div #(THERE) {
             SectionHead heading=heading {
                 Note { (note) }
                 @if let Some(history) = reported {
@@ -137,7 +137,7 @@ fn head<'a>(history: &'a History) -> impl Renderable {
     let pager = pager(history);
 
     maud! {
-        div id=(HEAD) {
+        div #(HEAD) {
             SectionHead heading="visits" {
                 Note { "most recent departure first" }
                 @if let Some(pager) = &pager {
@@ -164,7 +164,7 @@ fn filter_form<'a>(history: &'a History, source: Source) -> impl Renderable {
     let asked = &history.asked;
 
     maud! {
-        form class="flex flex-col gap-2.5 border-b border-line px-4 py-3" action=(history.path) {
+        form.flex.flex-col."gap-2.5".border-b.border-line.px-4.py-3 action=(history.path) {
             FilterFields typed=(&asked.typed)
                 mistakes=(&asked.mistakes)
                 sources=(&[source])
@@ -189,7 +189,7 @@ fn visit_list<'a, A: Renderable>(history: &'a History, rows: &'a [Row<'a, A>]) -
     let pager = pager(history);
 
     maud! {
-        div id=(VISITS) {
+        div #(VISITS) {
             @if rows.is_empty() && history.breaks.is_empty() {
                 Empty message=nobody;
             } @else {
@@ -209,11 +209,11 @@ pub fn visit_table<'a, A: Renderable>(
     now: i64,
 ) -> impl Renderable {
     maud! {
-        table class="w-full" {
-            thead class="max-md:hidden" {
-                tr class="border-b border-line" {
+        table.w-full {
+            thead.max-md:hidden {
+                tr.border-b.border-line {
                     @for one in HEADINGS {
-                        th class={ "px-4 py-1.5 text-left " (LABEL) } { (one) }
+                        th.px-4 ."py-1.5".text-left.(LABEL) { (one) }
                     }
                 }
             }
@@ -249,8 +249,8 @@ fn by_day<'a, A: Renderable>(
         @for (index, (at, one)) in timed.iter().enumerate() {
             // The day is a heading above its first entry, except for today.
             @if day(*at) != day(now) && (index == 0 || day(timed[index - 1].0) != day(*at)) {
-                tr class="border-b border-line-soft bg-surface" {
-                    td class={ (listing::CELL) " text-ink-muted max-md:block" } colspan=(HEADINGS.len()) {
+                tr.border-b.border-line-soft.bg-surface {
+                    td.(listing::CELL).text-ink-muted.max-md:block colspan=(HEADINGS.len()) {
                         (fmt::date(*at))
                     }
                 }
@@ -272,9 +272,9 @@ const TIME: &str = "whitespace-nowrap text-ink-muted max-md:pl-4";
 fn break_row<'a>(one: &'a Break) -> impl Renderable {
     let lasted = one.ended_at - one.started_at;
     maud! {
-        tr class={ (ROW) " bg-surface" } {
+        tr.(ROW).bg-surface {
             td.(CELL).(TIME) { (fmt::time_of_day(one.ended_at)) }
-            td class={ (CELL) " text-ink-muted" } colspan=(HEADINGS.len() - 1) {
+            td.(CELL).text-ink-muted colspan=(HEADINGS.len() - 1) {
                 "watched again " @if lasted >= 60 { "after " } (fmt::stay(lasted, true))
             }
         }
@@ -286,23 +286,23 @@ fn visit_row<'a, A: Renderable>(row: &'a Row<'a, A>, watched: &'a Watched) -> im
     let visit = row.visit;
 
     maud! {
-        tr class=(ROW) {
+        tr.(ROW) {
             td.(CELL).(TIME) { (fmt::time_of_day(visit.left_at.unwrap_or(visit.arrived_at))) }
-            td class={ (CELL) " md:w-3/10" } {
+            td.(CELL)."md:w-3/10" {
                 PilotName pilot=(&visit.pilot);
-                div class="text-ink-muted" { (row.about) }
+                div.text-ink-muted { (row.about) }
             }
-            td class={ (CELL) " md:w-3/10 max-md:col-start-2" } {
+            td.(CELL)."md:w-3/10".max-md:col-start-2 {
                 Moved how=(How::Came(visit.came)) place=(row.came.as_deref());
             }
-            td class={ (CELL) " whitespace-nowrap text-ink-muted max-md:hidden" } {
+            td.(CELL).whitespace-nowrap.text-ink-muted.max-md:hidden {
                 (stay(watched, visit))
             }
-            td class={ (CELL) " md:w-3/10 max-md:col-start-2" } {
+            td.(CELL)."md:w-3/10".max-md:col-start-2 {
                 @if let Some(went) = visit.went {
                     Moved how=(How::Went(went)) place=(row.went.as_deref());
                 } @else {
-                    span class="text-kill" { "still there" }
+                    span.text-kill { "still there" }
                 }
             }
         }
@@ -315,7 +315,7 @@ pub fn pilot_name<'a>(pilot: &'a Pilot) -> impl Renderable {
     maud! {
         EntityLink href=(attribute! { "/character/" (character.id) }) { (character.name) }
         @if let Some(ticker) = &pilot.corporation_ticker {
-            span class="text-ink-muted" { " [" (ticker) "]" }
+            span.text-ink-muted { " [" (ticker) "]" }
         }
     }
 }

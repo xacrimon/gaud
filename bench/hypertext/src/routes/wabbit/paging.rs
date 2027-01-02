@@ -23,7 +23,7 @@ pub fn choice<'a, H: Renderable<AttributeValue>>(
 /// The links to the first page and the next page.
 #[derive(Renderable)]
 #[maud(
-    div class="flex gap-1" {
+    div.flex.gap-1 {
         @if let Some(newest) = &self.newest {
             Choice text="newest" href=newest chosen=false title=(None);
         }
@@ -49,7 +49,7 @@ impl Scroller {
 pub fn foot<'a>(scroller: Option<&'a Scroller>) -> impl Renderable {
     maud! {
         @if let Some(scroller) = scroller {
-            div class="flex justify-end px-4 py-2" { (scroller) }
+            div.flex.justify-end.px-4.py-2 { (scroller) }
         }
     }
 }
@@ -72,18 +72,18 @@ pub fn period_row<'a, F: Fn(&str, &str) -> String>(
     ];
 
     maud! {
-        div class="flex flex-wrap items-end gap-x-3 gap-y-2.5" {
+        div.flex.flex-wrap.items-end.gap-x-3 ."gap-y-2.5" {
             @for (name, title, value) in fields {
-                label class="flex flex-col gap-1" {
-                    span class=(LABEL) { (title) }
-                    input class={ (FIELD) " flex-none scheme-dark" }
+                label.flex.flex-col.gap-1 {
+                    span.(LABEL) { (title) }
+                    input.(FIELD).flex-none.scheme-dark
                         type="datetime-local"
                         name=(name)
                         value=(value);
                 }
             }
-            button class=(SUBMIT) type="submit" { "show" }
-            div class="ml-auto flex flex-wrap gap-1" {
+            button.(SUBMIT) type="submit" { "show" }
+            div.ml-auto.flex.flex-wrap.gap-1 {
                 Choice text="last hour" href=(to(&hour, "")) chosen=false title=(None);
                 Choice text="today" href=(to(&today, "")) chosen=false title=(None);
                 Choice text="always" href=(to("", "")) chosen=always title=(None);

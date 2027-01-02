@@ -29,7 +29,7 @@ pub fn news(shown: &Local) -> Html {
 
 fn listed(shown: &Local) -> Html {
     html! {
-        div id=(ID) {
+        div #(ID) {
             @if shown.followed.is_empty() {
                 (components::empty("None of our characters are in a system right now."))
             } @else {
@@ -69,7 +69,7 @@ fn followed(one: &Followed) -> Html {
         (listing::name(link(&one.system)))
         (listing::cell(html! {
             @match &one.live {
-                Some(live) => span class="text-ink-strong" { (Number(live.count)) }
+                Some(live) => span.text-ink-strong { (Number(live.count)) }
                 None => "hidden by EVE",
             }
         }))
@@ -95,14 +95,14 @@ pub fn on_map(system_id: u64, count: Option<u64>, last_watched: Option<i64>) -> 
 
     Some(html! {
         p {
-            a class="text-ink-strong hover:text-accent" href=(addresses::local(system_id)) {
+            a.text-ink-strong.hover:text-accent href=(addresses::local(system_id)) {
                 @match count {
                     Some(count) => { (Number(count)) " in local" }
                     None => "local",
                 }
             }
             @if let (None, Some(at)) = (count, last_watched) {
-                span class="text-ink-muted" { ", last seen " (Timestamp(at)) }
+                span.text-ink-muted { ", last seen " (Timestamp(at)) }
             }
         }
     })

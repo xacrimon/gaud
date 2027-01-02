@@ -9,7 +9,7 @@ pub use shared::routes::wabbit::pilot_graph::*;
 #[component]
 pub fn render(cx: &App, counts: &[Counted], now: i64) -> Html {
     if counts.len() < 2 {
-        return html!(cx, p class="mt-1.5 text-ink-muted" { "no graph yet" });
+        return html!(cx, p.mt-1.5.text-ink-muted { "no graph yet" });
     }
 
     let most = counts
@@ -20,13 +20,13 @@ pub fn render(cx: &App, counts: &[Counted], now: i64) -> Html {
     let most_shown = fmt::number(most.into());
 
     html!(cx,
-        div class="mt-1.5" {
-            div class="flex gap-3 text-ink-muted" {
+        div.mt-1.5 {
+            div.flex.gap-3.text-ink-muted {
                 @key("in space", "bg-in-space")
                 @key("docked", "bg-docked")
-                span class="ml-auto" { "max " (most_shown) }
+                span.ml-auto { "max " (most_shown) }
             }
-            svg class="mt-1 block h-14 w-full border-b border-line-strong"
+            svg.mt-1.block.h-14.w-full.border-b.border-line-strong
                 preserveAspectRatio="none"
                 viewBox={ "0 0 " (WIDTH) " " (HEIGHT) }
                 role="img"
@@ -34,7 +34,7 @@ pub fn render(cx: &App, counts: &[Counted], now: i64) -> Html {
                 @line(counts, |one| one.docked, now, most, "stroke-docked")
                 @line(counts, |one| one.in_space, now, most, "stroke-in-space")
             }
-            div class="flex justify-between text-ink-muted" {
+            div.flex.justify-between.text-ink-muted {
                 span { "24h ago" }
                 @if !counts.iter().all(|one| one.exact) {
                     span { "partly averages" }
@@ -67,8 +67,8 @@ fn line(
 #[component]
 fn key(cx: &App, name: &str, colour: &str) -> Html {
     html!(cx,
-        span class="flex items-center gap-1.5" {
-            span."h-0.5 w-3".(colour) {}
+        span.flex.items-center.gap-1.5 {
+            span.h-0.5.w-3.(colour) {}
             (name)
         }
     )

@@ -53,7 +53,7 @@ pub fn list_refused(data: &Proxies) -> impl ToHtml {
 /// Renders the manually added proxies. `problem` is the reason one couldn't be added.
 fn listed(added: &[Added], problem: Option<&str>) -> impl ToHtml {
     html_lazy! {
-        div id="skynet-proxies" {
+        div #skynet-proxies {
             (listing::problem(problem))
             @if added.is_empty() {
                 (components::empty("No proxies yet."))
@@ -82,7 +82,7 @@ fn row(one: &Added) -> impl ToHtml {
 /// Renders the proxy lists. `problem` is the reason one couldn't be added.
 fn lists_listed(lists: &[ProxyList], problem: Option<&str>) -> impl ToHtml {
     html_lazy! {
-        div id="skynet-proxy-lists" {
+        div #skynet-proxy-lists {
             (listing::problem(problem))
             @if lists.is_empty() {
                 (components::empty("No lists yet."))
@@ -99,11 +99,11 @@ fn list_row(one: &ProxyList) -> impl ToHtml {
     listing::row(html_lazy! {
         (listing::name(html_lazy! {
             (one.url)
-            span class="block text-ink-muted" {
+            span.block.text-ink-muted {
                 "added " (Timestamp(one.added_at)) " by " (one.added_by)
             }
             @if let Some(error) = &one.error {
-                span class="block text-loss" { "last try failed: " (error) }
+                span.block.text-loss { "last try failed: " (error) }
             }
         }))
         (listing::cell(Number(one.size)))

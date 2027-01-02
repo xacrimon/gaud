@@ -9,7 +9,7 @@ pub fn show(app: &App, found: &Group) -> Html {
     let activity = &found.activity;
     let id = found.id;
     let types = html! {
-        span class="font-mono" { (found.types) }
+        span.font-mono { (found.types) }
     };
 
     layout::document(

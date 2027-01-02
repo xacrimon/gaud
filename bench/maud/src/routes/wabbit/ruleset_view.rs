@@ -29,13 +29,13 @@ pub fn changed(app: &App, data: &Shown) -> Html {
     let wanted: Vec<bool> = data.subscriptions.iter().map(|(_, sound)| *sound).collect();
     let owner = html! { "by " (ruleset.owner.as_deref().unwrap_or("nobody")) };
     let all = html! {
-        a class="font-mono text-xs text-ink-muted hover:text-accent" href=(addresses::RULESETS) {
+        a.font-mono.text-xs.text-ink-muted.hover:text-accent href=(addresses::RULESETS) {
             "all rulesets"
         }
     };
 
     html! {
-        div id=(TARGET) {
+        div #(TARGET) {
             (components::section_head(&ruleset.name, Some(owner), Some(&all)))
             @if may_change { (rename(ruleset, &path)) }
             (rules(ruleset, &path, may_change, mistyped))
@@ -50,7 +50,7 @@ pub fn changed(app: &App, data: &Shown) -> Html {
 fn rename(ruleset: &Ruleset, path: &str) -> Html {
     let fields = html! {
         (listing::failure("Could not rename the ruleset."))
-        input class=(FIELD)
+        input.(FIELD)
             type="text"
             name="name"
             aria-label="name"
@@ -59,11 +59,11 @@ fn rename(ruleset: &Ruleset, path: &str) -> Html {
             pattern=r".*\S.*"
             autocomplete="off"
             required;
-        button class=(SUBMIT) type="submit" { "rename" }
+        button.(SUBMIT) type="submit" { "rename" }
     };
 
     html! {
-        details class="border-b border-line px-4 py-2" {
+        details.border-b.border-line.px-4.py-2 {
             (summary_of("rename"))
             (listing::posting(
                 format_args!("{path}/rename"),
@@ -79,7 +79,7 @@ fn rename(ruleset: &Ruleset, path: &str) -> Html {
 
 fn summary_of(text: &str) -> Html {
     html! {
-        summary class="cursor-pointer font-mono text-xs text-ink-muted hover:text-accent" { (text) }
+        summary.cursor-pointer.font-mono.text-xs.text-ink-muted.hover:text-accent { (text) }
     }
 }
 
@@ -90,7 +90,7 @@ fn rules(ruleset: &Ruleset, path: &str, may_change: bool, mistyped: Option<&Mist
 
     html! {
         div {
-            p class={ "border-b border-line-soft px-4 py-2 " (NOTE) } {
+            p.border-b.border-line-soft.px-4.py-2 .(NOTE) {
                 "Rules are checked in order, and only the first one that matches applies. Rules that "
                 "count pilots are separate. They count everyone who isn't ignored by a rule above them."
             }
@@ -114,22 +114,22 @@ fn rule_item(
     let ignores = rule.typed.effect == Effect::Ignore;
 
     html! {
-        li class="border-b border-line-soft px-4 py-2 font-mono text-xs" {
-            div class="flex items-baseline gap-3" {
-                span class="w-5 shrink-0 text-right text-ink-muted" { (at) }
-                div class="min-w-0 grow wrap-anywhere" {
-                    span class="font-semibold text-ink-strong" { (rule.typed.name) }
-                    p class="text-ink-muted" {
+        li.border-b.border-line-soft.px-4.py-2.font-mono.text-xs {
+            div.flex.items-baseline.gap-3 {
+                span.w-5.shrink-0.text-right.text-ink-muted { (at) }
+                div.min-w-0.grow.wrap-anywhere {
+                    span.font-semibold.text-ink-strong { (rule.typed.name) }
+                    p.text-ink-muted {
                         @if ignores {
-                            span class="text-loss" { "ignore" }
+                            span.text-loss { "ignore" }
                         } @else {
-                            span class="text-kill" { "alert on" }
+                            span.text-kill { "alert on" }
                         }
                         (about(&rule.typed.filter, rule.count))
                     }
                 }
                 @if may_change {
-                    div class="flex shrink-0 gap-3" {
+                    div.flex.shrink-0.gap-3 {
                         @if at > 1 {
                             (listing::action("move up", format_args!("{path}/up"), TARGET, None))
                         }
@@ -171,7 +171,7 @@ fn change_rule(rule: &Rule, path: &str, wrong: Option<&Mistyped>) -> Html {
     };
 
     html! {
-        details class="mt-1 ml-8" open[wrong.is_some()] {
+        details.mt-1.ml-8 open[wrong.is_some()] {
             (summary_of("change"))
             (form)
         }
@@ -184,7 +184,7 @@ fn about(typed: &Typed, count: Option<Count>) -> Html {
         @for (what, text) in conditions(typed, count) {
             @if !text.is_empty() {
                 " " @if !what.is_empty() { (what) " " }
-                span class="text-ink" { (text) }
+                span.text-ink { (text) }
             }
         }
     }
@@ -214,7 +214,7 @@ fn new_rule(path: &str, mistyped: Option<&Mistyped>) -> Html {
     };
 
     html! {
-        details class="border-b border-line px-4 py-3" open[wrong.is_some()] {
+        details.border-b.border-line.px-4.py-3 open[wrong.is_some()] {
             (summary_of("add a rule"))
             (form)
         }
@@ -233,11 +233,10 @@ fn editor(
     let problem = mistakes.get("");
     let fields = html! {
         (listing::failure("Could not save the rule."))
-        div class="flex flex-wrap gap-3" {
-            div class="flex min-w-48 grow flex-col gap-1" {
-                label class=(LABEL) for={ (id) "-name" } { "name" }
-                input class={ (FIELD) " flex-none" }
-                    id={ (id) "-name" }
+        div.flex.flex-wrap.gap-3 {
+            div.flex.min-w-48.grow.flex-col.gap-1 {
+                label.(LABEL) for={ (id) "-name" } { "name" }
+                input.(FIELD).flex-none #{ (id) "-name" }
                     type="text"
                     name="name"
                     value=(typed.name)
@@ -246,9 +245,9 @@ fn editor(
                     autocomplete="off"
                     required;
             }
-            div class="flex flex-col gap-1" {
-                label class=(LABEL) for={ (id) "-effect" } { "then" }
-                select class={ (FIELD) " flex-none" } id={ (id) "-effect" } name="effect" {
+            div.flex.flex-col.gap-1 {
+                label.(LABEL) for={ (id) "-effect" } { "then" }
+                select.(FIELD).flex-none #{ (id) "-effect" } name="effect" {
                     @for one in Effect::EVERY {
                         option value=(one.value()) selected[one == typed.effect] { (one.value()) }
                     }
@@ -257,18 +256,18 @@ fn editor(
         }
         (filter_fields::render(&typed.filter, mistakes, &Source::EVERY, true, id))
         (count_fields::render(count, mistakes, id))
-        div class="flex items-center gap-3" {
-            button class=(SUBMIT) type="submit" { (submit) }
+        div.flex.items-center.gap-3 {
+            button.(SUBMIT) type="submit" { (submit) }
             @if let Some(problem) = problem {
-                p class="font-mono text-xs text-loss" { (problem) }
+                p.font-mono.text-xs.text-loss { (problem) }
             } @else {
-                p class=(NOTE) { "Fields that are left empty match anything." }
+                p.(NOTE) { "Fields that are left empty match anything." }
             }
         }
     };
 
     listing::posting(
-        format_args!("{post}"),
+        post,
         TARGET,
         Some("mt-2 flex max-w-3xl flex-col gap-3"),
         &[422],
@@ -298,9 +297,9 @@ fn desktop_alerts(sound: Option<bool>, path: &str) -> Html {
     };
     let note = html! { "shown while a wabbit page is open" };
     let buttons = html! {
-        span class="text-ink-strong" { (text) }
+        span.text-ink-strong { (text) }
         @for (alerts, name) in choices {
-            button class="text-ink-muted hover:text-accent" type="submit" name="alerts" value=(alerts) {
+            button.text-ink-muted.hover:text-accent type="submit" name="alerts" value=(alerts) {
                 (name)
             }
         }
@@ -340,9 +339,9 @@ fn discord(app: &App, data: &Shown, path: &str, may_change: bool) -> Html {
             }))
         }
         @if data.own.is_empty() {
-            p class={ "px-4 py-3 " (NOTE) } {
+            p.px-4.py-3 .(NOTE) {
                 "To post these alerts to a channel, "
-                a class="text-ink hover:text-accent" href=(addresses::RULESETS) { "add a webhook" }
+                a.text-ink.hover:text-accent href=(addresses::RULESETS) { "add a webhook" }
                 " first."
             }
         } @else {
@@ -370,21 +369,21 @@ fn destination(one: &Destination, path: &str, may_detach: bool) -> Html {
 fn attach(own: &[Webhook], path: &str) -> Html {
     let fields = html! {
         (listing::failure("Could not add that webhook."))
-        label class=(LABEL) for="attach-webhook" { "post to one of your webhooks" }
-        div class="flex max-w-3xl flex-wrap gap-1.5" {
-            select class=(FIELD) id="attach-webhook" name="webhook_id" {
+        label.(LABEL) for="attach-webhook" { "post to one of your webhooks" }
+        div.flex.max-w-3xl.flex-wrap."gap-1.5" {
+            select.(FIELD) #attach-webhook name="webhook_id" {
                 @for one in own {
                     option value=(one.id) { (one.name) }
                 }
             }
-            input class=(FIELD)
+            input.(FIELD)
                 type="text"
                 name="mention"
                 aria-label="who to ping"
                 placeholder="ping: @here, @everyone, <@&role id>"
                 maxlength=(MAX_MENTION)
                 autocomplete="off";
-            button class=(SUBMIT) type="submit" { "add" }
+            button.(SUBMIT) type="submit" { "add" }
         }
     };
 

@@ -54,7 +54,7 @@ fn render(cx: &App, added: &[Added], lists: &[ProxyList]) -> Html {
 #[component]
 fn listed(cx: &App, added: &[Added], problem: Option<&str>) -> Html {
     html!(cx,
-        div id="skynet-proxies" {
+        div #skynet-proxies {
             @listing::problem(problem)
             @if added.is_empty() {
                 @components::empty("No proxies yet.")
@@ -89,7 +89,7 @@ fn row(cx: &App, one: &Added) -> Html {
 #[component]
 fn lists_listed(cx: &App, lists: &[ProxyList], problem: Option<&str>) -> Html {
     html!(cx,
-        div id="skynet-proxy-lists" {
+        div #skynet-proxy-lists {
             @listing::problem(problem)
             @if lists.is_empty() {
                 @components::empty("No lists yet.")
@@ -108,11 +108,11 @@ fn list_row(cx: &App, one: &ProxyList) -> Html {
         @listing::row {
             @listing::name {
                 (one.url)
-                span class="block text-ink-muted" {
+                span.block.text-ink-muted {
                     "added " (fmt::timestamp(one.added_at)) " by " (one.added_by)
                 }
                 @if let Some(error) = &one.error {
-                    span class="block text-loss" { "last try failed: " (error) }
+                    span.block.text-loss { "last try failed: " (error) }
                 }
             }
             @listing::cell { (fmt::number(one.size)) }

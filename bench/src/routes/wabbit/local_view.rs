@@ -14,7 +14,8 @@ pub fn show<'a>(cx: &'a App, shown: &'a Local) -> Html<'a> {
 
 /// Renders the partials of the stream that keeps the first page of a system up to date.
 pub fn news<'a>(cx: &'a App, shown: &'a Local) -> Html<'a> {
-    visit_view::news(cx, &shown.history, there(cx, shown), rows(cx, shown))
+    let rows = rows(cx, shown);
+    html!(cx, @visit_view::news(&shown.history, &rows) { @there(shown) })
 }
 
 #[component]
@@ -25,22 +26,16 @@ fn render(cx: &App, shown: &Local) -> Html {
         .iter()
         .map(|watch| (watch.name.as_str(), addresses::grid(watch.structure_id)))
         .collect();
-    let note = html!(cx,
-        @frame::system(system, None, None)
-        @frame::elsewhere(system.id, &grids)
-    );
-    let visits = visit_view::render(
-        cx,
-        &shown.history,
-        there(cx, shown),
-        rows(cx, shown),
-        Source::Local,
-        true,
-    );
+    let rows = rows(cx, shown);
 
     html!(cx,
-        @components::section_head("local") { @components::note { (note) } }
-        (visits)
+        @components::section_head("local") {
+            @components::note {
+                @frame::system(system, None, None)
+                @frame::elsewhere(system.id, &grids)
+            }
+        }
+        @visit_view::render(&shown.history, &rows, Source::Local, true) { @there(shown) }
     )
 }
 
@@ -61,7 +56,7 @@ fn there(cx: &App, shown: &Local) -> Html {
 
         let report = visit_view::report_buttons(cx, history);
         let note = html!(cx,
-            span class="text-loss" { "not watched right now" }
+            span.text-loss { "not watched right now" }
             // These visits are ended if the system stays unwatched for too long.
             @if !history.there.is_empty() {
                 ", " (visit_view::pilots(history, None)) " when last watched, at "
@@ -87,7 +82,7 @@ fn there(cx: &App, shown: &Local) -> Html {
     let report = visit_view::report_buttons(cx, history);
     let note = html!(cx,
         "besides " (by) ", "
-        span class="text-kill" { "watched" }
+        span.text-kill { "watched" }
         " since " (fmt::timestamp(live.since))
     );
     html!(cx,
@@ -114,22 +109,22 @@ fn groups(cx: &App, shown: &Local) -> Html {
     let (several, alone) = by_group(&shown.history.there);
 
     html!(cx,
-        div class="border-b border-line font-mono text-xs" {
+        div.border-b.border-line.font-mono.text-xs {
             @for (group, visits) in &several {
                 @members(shown, visits) {
                     @if let Some(href) = &group.href {
-                        a class="text-ink hover:text-accent" href=(href) { (group.name) }
+                        a.text-ink."hover:text-accent" href=(href) { (group.name) }
                     } @else {
-                        span class="text-ink-muted" { (group.name) }
+                        span.text-ink-muted { (group.name) }
                     }
                     @if let Some(militia) = group.militia {
-                        p class="text-ink-muted" { (militia) }
+                        p.text-ink-muted { (militia) }
                     }
                 }
             }
             @if !alone.is_empty() {
                 @members(shown, &alone) {
-                    span class="text-ink-muted" { "one per group" }
+                    span.text-ink-muted { "one per group" }
                 }
             }
         }
@@ -142,18 +137,18 @@ fn members(cx: &App, shown: &Local, visits: &[&Visit], name: &Html) -> Html {
     let watched = &shown.history.watched;
 
     html!(cx,
-        div class="grid gap-x-4 gap-y-0.5 border-b border-line-soft px-4 py-1.5 last:border-0 \
-                   md:grid-cols-[16rem_1fr]" {
-            div class="flex items-baseline gap-2" {
-                span class="w-6 shrink-0 text-right text-ink-strong" { (visits.len()) }
+        div.grid.gap-x-4.gap-y-0.5.border-b.border-line-soft.px-4.py-1.5."last:border-0"
+            ."md:grid-cols-[16rem_1fr]" {
+            div.flex.items-baseline.gap-2 {
+                span.w-6.shrink-0.text-right.text-ink-strong { (visits.len()) }
                 div { (name) }
             }
-            div class="flex flex-wrap gap-x-4 gap-y-0.5 max-md:pl-8" {
+            div.flex.flex-wrap.gap-x-4.gap-y-0.5."max-md:pl-8" {
                 @for visit in visits {
                     // This is the only place that shows the group of a pilot who is alone in it.
                     span title=[visit_view::group(&visit.pilot).map(|group| &group.name)] {
                         @visit_view::pilot(&visit.pilot)
-                        span class="text-ink-muted" { " " (visit_view::stay(watched, visit)) }
+                        span.text-ink-muted { " " (visit_view::stay(watched, visit)) }
                     }
                 }
             }

@@ -15,12 +15,8 @@ pub fn show<'a>(cx: &'a App, shown: &'a Grid) -> Html<'a> {
 /// Renders the partials of the stream that keeps the first page of a grid up to date.
 pub fn news<'a>(cx: &'a App, shown: &'a Grid) -> Html<'a> {
     let history = &shown.history;
-    visit_view::news(
-        cx,
-        history,
-        on_grid(cx, shown),
-        rows(cx, shown, &history.visits),
-    )
+    let rows = rows(cx, shown, &history.visits);
+    html!(cx, @visit_view::news(history, &rows) { @on_grid(shown) })
 }
 
 /// Describes a visit to the grid.
@@ -30,7 +26,7 @@ fn row<'a>(cx: &'a App, shown: &'a Grid, visit: &'a Visit) -> Row<'a> {
     let ship = visit.ship.as_ref();
     let about = html!(cx,
         @if let Some(ship) = ship {
-            span class="text-ink" { (ship.name) }
+            span.text-ink { (ship.name) }
         }
         @if ship.is_some() && group.is_some() { ", " }
         @if let Some(group) = group { (group.name) }
@@ -47,15 +43,7 @@ fn row<'a>(cx: &'a App, shown: &'a Grid, visit: &'a Visit) -> Row<'a> {
 #[component]
 fn render(cx: &App, shown: &Grid) -> Html {
     let (watch, system, history) = (&shown.watch, &shown.system, &shown.history);
-    let visits = visit_view::render(
-        cx,
-        history,
-        on_grid(cx, shown),
-        rows(cx, shown, &history.visits),
-        Source::Grid,
-        // Nothing changes on a grid once its order has ended.
-        watch.ended_at.is_none(),
-    );
+    let rows = rows(cx, shown, &history.visits);
 
     html!(cx,
         @components::section_head(&watch.name) {
@@ -64,7 +52,10 @@ fn render(cx: &App, shown: &Grid) -> Html {
                 @frame::elsewhere(system.id, &[("local", addresses::local(system.id))])
             }
         }
-        (visits)
+        // Nothing changes on a grid once its order has ended.
+        @visit_view::render(history, &rows, Source::Grid, watch.ended_at.is_none()) {
+            @on_grid(shown)
+        }
     )
 }
 
@@ -103,7 +94,7 @@ fn on_grid(cx: &App, shown: &Grid) -> Html {
 
     let Some(live) = &shown.live else {
         let note = html!(cx,
-            span class="text-loss" { "not watched right now" }
+            span.text-loss { "not watched right now" }
             ", by " (watch.character_name)
             @if let Some(problem) = &shown.problem {
                 ": " (problem)
@@ -130,7 +121,7 @@ fn on_grid(cx: &App, shown: &Grid) -> Html {
         @if let Some(docked) = live.docked {
             (fmt::number(docked)) " docked, "
         }
-        span class="text-kill" { "watched" }
+        span.text-kill { "watched" }
         " by " (watch.character_name) " since " (fmt::timestamp(live.since))
     );
     html!(cx,
@@ -147,7 +138,7 @@ fn on_grid(cx: &App, shown: &Grid) -> Html {
 pub fn report_failed<'a>(cx: &'a App, failed: &'a Failed) -> Html<'a> {
     html!(cx,
         @frame::page(&failed.frame) {
-            @components::section_head(failed.site) {}
+            @components::section_head(failed.site, None)
             @components::empty(&failed.why)
         }
     )

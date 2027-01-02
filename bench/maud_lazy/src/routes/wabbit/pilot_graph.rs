@@ -8,7 +8,7 @@ pub use shared::routes::wabbit::pilot_graph::*;
 pub fn render(counts: &[Counted], now: i64) -> impl ToHtml {
     html_lazy! {
         @if counts.len() < 2 {
-            p class="mt-1.5 text-ink-muted" { "no graph yet" }
+            p."mt-1.5".text-ink-muted { "no graph yet" }
         } @else {
             (graph(counts, now))
         }
@@ -23,13 +23,13 @@ fn graph(counts: &[Counted], now: i64) -> impl ToHtml {
         .unwrap_or(0);
 
     html_lazy! {
-        div class="mt-1.5" {
-            div class="flex gap-3 text-ink-muted" {
+        div."mt-1.5" {
+            div.flex.gap-3.text-ink-muted {
                 (key("in space", "bg-in-space"))
                 (key("docked", "bg-docked"))
-                span class="ml-auto" { "max " (Number(most.into())) }
+                span.ml-auto { "max " (Number(most.into())) }
             }
-            svg class="mt-1 block h-14 w-full border-b border-line-strong"
+            svg.mt-1.block.h-14.w-full.border-b.border-line-strong
                 preserveAspectRatio="none"
                 viewBox={ "0 0 " (WIDTH) " " (HEIGHT) }
                 role="img"
@@ -37,7 +37,7 @@ fn graph(counts: &[Counted], now: i64) -> impl ToHtml {
                 (line(&path(counts, |one| one.docked, now, most), "stroke-docked"))
                 (line(&path(counts, |one| one.in_space, now, most), "stroke-in-space"))
             }
-            div class="flex justify-between text-ink-muted" {
+            div.flex.justify-between.text-ink-muted {
                 span { "24h ago" }
                 @if !counts.iter().all(|one| one.exact) {
                     span { "partly averages" }
@@ -61,8 +61,8 @@ fn line(path: &str, colour: &str) -> impl ToHtml {
 
 fn key(name: &str, colour: &str) -> impl ToHtml {
     html_lazy! {
-        span class="flex items-center gap-1.5" {
-            span class={ "h-0.5 w-3 " (colour) } {}
+        span.flex.items-center."gap-1.5" {
+            span."h-0.5".w-3 .(colour) {}
             (name)
         }
     }

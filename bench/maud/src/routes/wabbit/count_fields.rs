@@ -33,8 +33,7 @@ pub fn render(typed: &TypedCount, mistakes: &Mistakes, id: &str) -> Html {
 
 fn number(field: Field, value: &str, placeholder: &str, width: &str) -> Html {
     let input = html! {
-        input.(FIELD).flex-none.(width)
-            id=(field.id)
+        input.(FIELD).flex-none.(width) #(field.id)
             type="text"
             inputmode="numeric"
             name=(field.name)
@@ -50,7 +49,7 @@ fn number(field: Field, value: &str, placeholder: &str, width: &str) -> Html {
 /// Renders a choice between `options`, each with its value, its text and whether it's chosen.
 fn select<const N: usize>(field: Field, options: [(&str, &str, bool); N]) -> Html {
     let select = html! {
-        select.(FIELD).flex-none id=(field.id) name=(field.name) {
+        select.(FIELD).flex-none #(field.id) name=(field.name) {
             @for (value, text, chosen) in options {
                 option value=(value) selected[chosen] { (text) }
             }

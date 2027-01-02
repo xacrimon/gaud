@@ -20,8 +20,8 @@ pub fn choice(cx: &App, text: &str, href: &str, chosen: bool, title: Option<&str
 #[component]
 pub fn foot(cx: &App, scroller: Option<&Html>) -> Html {
     html!(cx,
-        @if let Some(scroller) = &scroller {
-            div class="flex justify-end px-4 py-2" { (scroller) }
+        @if let Some(scroller) = scroller {
+            div.flex.justify-end.px-4.py-2 { (scroller) }
         }
     )
 }
@@ -34,7 +34,7 @@ pub fn scroller(cx: &App, newest: Option<String>, older: Option<String>) -> Opti
     }
 
     Some(html!(cx,
-        div class="flex gap-1" {
+        div.flex.gap-1 {
             @if let Some(newest) = &newest {
                 @choice("newest", newest, false, None)
             }
@@ -58,18 +58,18 @@ pub fn period_row(cx: &App, asked: &Period, to: &(dyn Fn(&str, &str) -> String +
     ];
 
     html!(cx,
-        div class="flex flex-wrap items-end gap-x-3 gap-y-2.5" {
+        div.flex.flex-wrap.items-end.gap-x-3.gap-y-2.5 {
             @for (name, title, value) in fields {
-                label class="flex flex-col gap-1" {
-                    span class=<LABEL> { (title) }
-                    input class={ <FIELD> " flex-none scheme-dark" }
+                label.flex.flex-col.gap-1 {
+                    span.<LABEL> { (title) }
+                    input.<FIELD>.flex-none.scheme-dark
                         type="datetime-local"
                         name=(name)
                         value=(value);
                 }
             }
-            button class=<SUBMIT> type="submit" { "show" }
-            div class="ml-auto flex flex-wrap gap-1" {
+            button.<SUBMIT> type="submit" { "show" }
+            div.ml-auto.flex.flex-wrap.gap-1 {
                 @choice("last hour", &to(&hour, ""), false, None)
                 @choice("today", &to(&today, ""), false, None)
                 @choice("always", &to("", ""), asked.since.is_empty() && asked.until.is_empty(), None)

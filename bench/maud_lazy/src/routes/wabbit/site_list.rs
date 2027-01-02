@@ -33,7 +33,7 @@ fn render(app: &App, shown: &Shown) -> impl ToHtml {
         @if first { (characters(&shown.ours, None)) }
         (up(app.now, shown))
         (head(shown))
-        form class="flex flex-col gap-3 border-b border-line px-4 py-3" action=(addresses::SITES) {
+        form.flex.flex-col.gap-3.border-b.border-line.px-4.py-3 action=(addresses::SITES) {
             (filter_fields::render(&asked.typed, &asked.mistakes, &[Source::Sites], true, "sites"))
             (paging::period_row(app.now, &asked.scrolled.period, |since, until| {
                 asked.link(addresses::SITES, &[("from", since), ("until", until)])
@@ -65,7 +65,7 @@ pub fn sites_live(app: &App, sites: &Sites) -> impl ToHtml {
 /// Renders our characters. `problem` is the reason one couldn't be sent.
 fn characters(ours: &Ours, problem: Option<&str>) -> impl ToHtml {
     html_lazy! {
-        div id=(CHARACTERS) {
+        div #(CHARACTERS) {
             (listing::problem(problem))
             (components::section_head(
                 "our characters",
@@ -94,18 +94,17 @@ fn send(idle: &[Named]) -> impl ToHtml {
 fn send_fields(idle: &[Named]) -> impl ToHtml {
     html_lazy! {
         (listing::failure("Could not send that character."))
-        label class=(LABEL) for="traveller" { "send to pochven" }
-        div class="flex max-w-2xl flex-wrap gap-1.5" {
-            select class="h-[30px] border border-line-strong bg-bg px-2 font-mono text-xs"
-                id="traveller"
+        label.(LABEL) for="traveller" { "send to pochven" }
+        div.flex.max-w-2xl.flex-wrap."gap-1.5" {
+            select."h-[30px]".border.border-line-strong.bg-bg.px-2.font-mono.text-xs #traveller
                 name="character_id" {
                 @for character in idle {
                     option value=(character.id) { (character.name) }
                 }
             }
-            button class=(SUBMIT) type="submit" { "send" }
+            button.(SUBMIT) type="submit" { "send" }
         }
-        p class="font-mono text-xs text-ink-muted" {
+        p.font-mono.text-xs.text-ink-muted {
             "The character docks in an NPC station, in a system where none of the others are if \
              possible. From outside Pochven it first flies to Jita and buys a filament with its \
              own ISK, for which it claims the daily goal for gate jumps if needed. It leaves any \
@@ -116,7 +115,7 @@ fn send_fields(idle: &[Named]) -> impl ToHtml {
 
 fn present(ours: &Ours) -> impl ToHtml {
     html_lazy! {
-        div id=(PRESENT) {
+        div #(PRESENT) {
             @if ours.present.is_empty() {
                 (components::empty("None are in Pochven or on their way there."))
             } @else {
@@ -166,7 +165,7 @@ fn whereabouts(one: &Present) -> impl ToHtml {
             (place(location))
             @if one.has_order { (progress(one)) }
         } @else {
-            span class="text-loss" { "not online, goes on once it is" }
+            span.text-loss { "not online, goes on once it is" }
         }
     }
 }
@@ -174,7 +173,7 @@ fn whereabouts(one: &Present) -> impl ToHtml {
 fn progress(one: &Present) -> impl ToHtml {
     html_lazy! {
         @match (&one.why_stuck, &one.heading) {
-            (Some(why), _) => { ", " span class="text-loss" { (why) } }
+            (Some(why), _) => { ", " span.text-loss { (why) } }
             (None, Some(heading)) if heading.to_jita && heading.left == 0 => {
                 ", getting a filament"
             }
@@ -188,7 +187,7 @@ fn progress(one: &Present) -> impl ToHtml {
 
 fn up(now: i64, shown: &Shown) -> impl ToHtml {
     html_lazy! {
-        div id=(UP) {
+        div #(UP) {
             @if let Some(up) = &shown.up { (sites_up_now(now, up, shown)) }
         }
     }
@@ -226,11 +225,11 @@ fn checked(now: i64, shown: &Shown) -> impl ToHtml {
     html_lazy! {
         @match shown.heard {
             Some(heard) if shown.is_watched => {
-                span class="text-kill" { "watched" }
+                span.text-kill { "watched" }
                 ", last checked " (fmt::duration(now - heard)) " ago"
             }
             heard => {
-                span class="text-loss" { "not watched" }
+                span.text-loss { "not watched" }
                 @if let Some(heard) = heard { " since " (Timestamp(heard)) }
                 ", which takes a character in Pochven with an up-to-date skynet"
             }
@@ -257,7 +256,7 @@ fn up_row(now: i64, one: &Up, shown: &Shown) -> impl ToHtml {
 
 fn head(shown: &Shown) -> impl ToHtml {
     html_lazy! {
-        div id=(HEAD) {
+        div #(HEAD) {
             (components::section_head("history", html_lazy! {
                 (components::note("newest first, times can be some minutes late"))
                 (components::actions(pager(shown)))
@@ -287,7 +286,7 @@ fn changes(shown: &Shown) -> impl ToHtml {
     };
 
     html_lazy! {
-        div id=(CHANGES) {
+        div #(CHANGES) {
             @if shown.changes.is_empty() {
                 (components::empty(nothing))
             } @else {
@@ -302,17 +301,17 @@ fn changes(shown: &Shown) -> impl ToHtml {
 
 fn change_row(change: &SiteChange, shown: &Shown) -> impl ToHtml {
     html_lazy! {
-        tr class="border-b border-line-soft" {
-            td class={ (CELL) " text-ink-muted md:whitespace-nowrap" } { (Timestamp(change.at)) }
-            td class={ (CELL) " md:whitespace-nowrap" } { (system(&change.system, &shown.asked)) }
+        tr.border-b.border-line-soft {
+            td.(CELL).text-ink-muted.md:whitespace-nowrap { (Timestamp(change.at)) }
+            td.(CELL).md:whitespace-nowrap { (system(&change.system, &shown.asked)) }
             // `w-full` makes this cell take the remaining width.
-            td class={ (CELL) " w-full text-ink-muted" } {
+            td.(CELL).w-full.text-ink-muted {
                 (site(&change.site))
                 " "
                 @if change.appeared {
-                    span class="text-kill" { "appeared" }
+                    span.text-kill { "appeared" }
                 } @else {
-                    span class="text-loss" { "gone" }
+                    span.text-loss { "gone" }
                 }
                 " "
                 @if !change.seen { (UNSEEN) }
@@ -332,7 +331,7 @@ fn change_row(change: &SiteChange, shown: &Shown) -> impl ToHtml {
 
 fn site(name: &str) -> impl ToHtml {
     html_lazy! {
-        span class="text-ink-strong" { (name) }
+        span.text-ink-strong { (name) }
     }
 }
 

@@ -8,7 +8,7 @@ pub use shared::routes::home::*;
 pub fn show(cx: &App, home: &Home) -> impl Renderable {
     maud! {
         Document cx=cx page_title="Home" full_width=false {
-            h1 class="sr-only" { "etel, an EVE Online killboard" }
+            h1.sr-only { "etel, an EVE Online killboard" }
             LatestFeed feed=(&home.feed) around=(&home.around) {
                 Panel heading="Post killmail" note="by its public ESI URL" { PostForm; }
             }
@@ -19,7 +19,7 @@ pub fn show(cx: &App, home: &Home) -> impl Renderable {
 #[component]
 fn post_form() -> impl Renderable {
     maud! {
-        form class="flex flex-col gap-1.5 px-4 py-3"
+        form.flex.flex-col."gap-1.5".px-4.py-3
             hx-on::after:request="if (ctx.response.status < 400) this.reset()"
             // This is the response for an invalid URL. Any other failure shows the template.
             hx-status:422="swap:innerHTML"
@@ -28,17 +28,16 @@ fn post_form() -> impl Renderable {
             template data-failure {
                 Notice ok=false { "Could not queue that killmail. Try again shortly." }
             }
-            label class=(LABEL) for="post-killmail-url" { "ESI killmail URL" }
-            div class="flex gap-1.5" {
-                input class=(FIELD)
-                    id="post-killmail-url"
+            label.(LABEL) for="post-killmail-url" { "ESI killmail URL" }
+            div.flex."gap-1.5" {
+                input #post-killmail-url.(FIELD)
                     type="text"
                     name="url"
                     placeholder="https://esi.evetech.net/killmails/..."
                     required;
-                button class=(SUBMIT) type="submit" { "queue" }
+                button.(SUBMIT) type="submit" { "queue" }
             }
-            div id="post-killmail-result" {}
+            div #post-killmail-result {}
         }
     }
 }
@@ -54,5 +53,5 @@ pub fn post_killmail(killmail_id: u64) -> impl Renderable {
 
 #[component]
 fn notice<R: Renderable>(ok: bool, children: &R) -> impl Renderable {
-    maud! { p."font-mono text-xs".text-kill[ok].text-loss[!ok] { (children) } }
+    maud! { p.font-mono.text-xs.text-kill[ok].text-loss[!ok] { (children) } }
 }

@@ -7,9 +7,9 @@ pub use shared::routes::wabbit::reports::*;
 /// has if there is somebody to report.
 pub fn buttons(action: &str) -> impl ToHtml {
     html_lazy! {
-        form class="flex gap-x-4" method="post" action=(action) target="_blank" {
+        form.flex.gap-x-4 method="post" action=(action) target="_blank" {
             @for site in SITES {
-                button class="font-mono text-xs text-ink-muted hover:text-accent"
+                button.font-mono.text-xs.text-ink-muted.hover:text-accent
                     type="submit"
                     name="site"
                     value=(site) { (site) }

@@ -52,7 +52,7 @@ fn row<'a>(shown: &Grid, visit: &'a Visit) -> Row<'a> {
     let ship = visit.ship.as_ref();
     let about = html! {
         @if let Some(ship) = ship {
-            span class="text-ink" { (ship.name) }
+            span.text-ink { (ship.name) }
         }
         @if ship.is_some() && group.is_some() { ", " }
         @if let Some(group) = group { (group.name) }
@@ -88,7 +88,7 @@ fn on_grid(shown: &Grid) -> Html {
 
     let Some(live) = &shown.live else {
         let note = html! {
-            span class="text-loss" { "not watched right now" }
+            span.text-loss { "not watched right now" }
             ", by " (watch.character_name)
             @if let Some(problem) = &shown.problem {
                 ": " (problem)
@@ -112,7 +112,7 @@ fn on_grid(shown: &Grid) -> Html {
         @if let Some(docked) = live.docked {
             (Number(docked)) " docked, "
         }
-        span class="text-kill" { "watched" }
+        span.text-kill { "watched" }
         " by " (watch.character_name) " since " (Timestamp(live.since))
     };
     visit_view::panel(&heading, note, report.as_ref(), listed(shown, nobody))

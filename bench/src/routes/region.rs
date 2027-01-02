@@ -11,7 +11,7 @@ pub fn show<'a>(cx: &'a App, found: &'a Region) -> Html<'a> {
         @layout::document(&region.name, false) {
             @components::hero(None, text!("region " (id)), &region.name, &activity.stats, Sides::KillsOnly) {
                 @components::facts {
-                    @components::fact("Systems") { span class="font-mono" { (found.systems) } }
+                    @components::fact("Systems") { span.font-mono { (found.systems) } }
                 }
             }
             @feed::render(KillEntity::Region, id, Show::All, &activity.feed, &activity.around)

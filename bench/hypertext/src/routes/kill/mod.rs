@@ -10,9 +10,8 @@ use shared::App;
 use shared::routes::kill::shown::Killmail;
 
 pub fn show(cx: &App, killmail: &Killmail) -> impl Renderable {
-    let title = format!("Killmail {}", killmail.id);
     maud! {
-        Document cx=cx page_title=(&title) full_width=false {
+        Document cx=cx page_title=(maud! { "Killmail " (killmail.id) }) full_width=false {
             KillPage killmail=killmail;
         }
     }

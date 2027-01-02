@@ -38,7 +38,7 @@ pub fn refused(data: &Users) -> impl Renderable {
 #[component]
 fn user_list<'a>(added: &'a [User], problem: Option<&'a str>) -> impl Renderable {
     maud! {
-        div id="wabbit-users" {
+        div #wabbit-users {
             Problem why=problem;
             Table headings=(&["name", "role", "added", ""]) {
                 @for user in added { UserRow user=user; }

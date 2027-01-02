@@ -37,7 +37,7 @@ pub fn registered(data: &Clients) -> impl Renderable {
 #[component]
 fn client_list<'a>(data: &'a Clients) -> impl Renderable {
     maud! {
-        div id="skynet-clients" {
+        div #skynet-clients {
             @if let Some((name, token)) = &data.new {
                 TokenOnce name=name token=token;
             }
@@ -72,13 +72,13 @@ fn character_row<'a>(character: &'a Character) -> impl Renderable {
             Cell { (character.client) }
             Cell {
                 (character.node)
-                @if character.shared { span class="text-loss" { " shared" } }
+                @if character.shared { span.text-loss { " shared" } }
             }
             Cell {
                 @if character.problem.is_some() {
-                    span class="text-loss" { "offline" }
+                    span.text-loss { "offline" }
                 } @else {
-                    span class="text-kill" { "online" }
+                    span.text-kill { "online" }
                 }
                 " since " (fmt::timestamp(character.since))
                 @if let Some(problem) = &character.problem { ": " (problem) }
@@ -91,11 +91,11 @@ fn character_row<'a>(character: &'a Character) -> impl Renderable {
 #[component]
 fn token_once<'a>(name: &'a str, token: &'a str) -> impl Renderable {
     maud! {
-        div class="border-b border-line bg-kill-surface px-4 py-3 font-mono text-xs" {
-            p class="text-ink" {
-                "The token for " span class="text-ink-strong" { (name) } ". It won't be shown again."
+        div.border-b.border-line.bg-kill-surface.px-4.py-3.font-mono.text-xs {
+            p.text-ink {
+                "The token for " span.text-ink-strong { (name) } ". It won't be shown again."
             }
-            code class="mt-1.5 block select-all text-[13px] text-kill" { "SKYNET_TOKEN=" (token) }
+            code."mt-1.5".block.select-all."text-[13px]".text-kill { "SKYNET_TOKEN=" (token) }
         }
     }
 }
@@ -108,7 +108,7 @@ fn client_row<'a>(client: &'a Client) -> impl Renderable {
             Cell { (fmt::timestamp(client.registered_at)) " by " (client.registered_by) }
             Cell {
                 @if client.connected {
-                    span class="text-kill" { "connected" }
+                    span.text-kill { "connected" }
                 } @else if let Some(seen) = client.last_seen_at {
                     (fmt::timestamp(seen))
                 } @else {

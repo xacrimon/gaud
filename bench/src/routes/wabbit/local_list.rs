@@ -26,7 +26,7 @@ pub fn news<'a>(cx: &'a App, shown: &'a Local) -> Html<'a> {
 #[component]
 fn listed(cx: &App, shown: &Local) -> Html {
     html!(cx,
-        div id=(ID) {
+        div #(ID) {
             @if shown.followed.is_empty() {
                 @components::empty("None of our characters are in a system right now.")
             } @else {
@@ -37,7 +37,7 @@ fn listed(cx: &App, shown: &Local) -> Html {
                 }
             }
             @if !shown.silent.is_empty() {
-                @components::section_head("characters that can't see local") {}
+                @components::section_head("characters that can't see local", None)
                 @listing::table_of(&["name", "system", "why"]) {
                     @for one in &shown.silent {
                         @listing::row {
@@ -49,7 +49,7 @@ fn listed(cx: &App, shown: &Local) -> Html {
                 }
             }
             @if !shown.before.is_empty() {
-                @components::section_head("watched before") {}
+                @components::section_head("watched before", None)
                 @listing::table_of(&["system", "until"]) {
                     @for (system, at) in &shown.before {
                         @listing::row {
@@ -71,7 +71,7 @@ fn followed(cx: &App, one: &Followed) -> Html {
             @listing::cell {
                 @match &one.live {
                     None => "hidden by EVE",
-                    Some(live) => span class="text-ink-strong" { (fmt::number(live.count)) }
+                    Some(live) => span.text-ink-strong { (fmt::number(live.count)) }
                 }
             }
             @listing::cell {
@@ -109,14 +109,14 @@ pub fn on_map(
 
     Some(html!(cx,
         p {
-            a class="text-ink-strong hover:text-accent" href=(addresses::local(system_id)) {
+            a.text-ink-strong."hover:text-accent" href=(addresses::local(system_id)) {
                 @match count {
                     Some(count) => { (fmt::number(count)) " in local" }
                     None => "local",
                 }
             }
             @if let (None, Some(at)) = (count, last_watched) {
-                span class="text-ink-muted" { ", last seen " (fmt::timestamp(at)) }
+                span.text-ink-muted { ", last seen " (fmt::timestamp(at)) }
             }
         }
     ))

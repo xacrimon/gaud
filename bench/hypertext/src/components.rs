@@ -10,8 +10,8 @@ pub use shared::components::*;
 #[component]
 pub fn section_head<'a, R: Renderable>(heading: &'a str, children: &R) -> impl Renderable {
     maud! {
-        header class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2" {
-            h2 class=(HEADING) { (heading) }
+        header.flex.flex-wrap.items-center.gap-x-4.gap-y-2.border-b.border-line.px-4.py-2 {
+            h2.(HEADING) { (heading) }
             (children)
         }
     }
@@ -20,13 +20,13 @@ pub fn section_head<'a, R: Renderable>(heading: &'a str, children: &R) -> impl R
 /// Renders the muted text next to the heading of a `SectionHead`.
 #[component]
 pub fn note<R: Renderable>(children: &R) -> impl Renderable {
-    maud! { span class="font-mono text-xs text-ink-muted" { (children) } }
+    maud! { span.font-mono.text-xs.text-ink-muted { (children) } }
 }
 
 /// Renders what's on the right of a `SectionHead`.
 #[component]
 pub fn actions<R: Renderable>(children: &R) -> impl Renderable {
-    maud! { div class="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1" { (children) } }
+    maud! { div.ml-auto.flex.flex-wrap.items-center.gap-x-4.gap-y-1 { (children) } }
 }
 
 #[component]
@@ -46,15 +46,15 @@ pub fn panel<'a, N: Renderable, R: Renderable>(
 /// Renders the message of a section that has nothing to list.
 #[component]
 pub fn empty<'a>(message: &'a str) -> impl Renderable {
-    maud! { div class="px-4 py-3 text-ink-muted" { (message) } }
+    maud! { div.px-4.py-3.text-ink-muted { (message) } }
 }
 
 #[component]
 pub fn detail<'a, R: Renderable>(label: &'a str, children: &R) -> impl Renderable {
     maud! {
-        div class="flex gap-4 border-b border-line-soft px-4 py-1.5 last:border-0" {
-            dt class="w-24 shrink-0 text-ink-muted" { (label) }
-            dd class="min-w-0 text-ink-strong" { (children) }
+        div.flex.gap-4.border-b.border-line-soft.px-4 ."py-1.5".last:border-0 {
+            dt.w-24.shrink-0.text-ink-muted { (label) }
+            dd.min-w-0.text-ink-strong { (children) }
         }
     }
 }
@@ -64,7 +64,7 @@ pub fn entity_link<H: Renderable<AttributeValue>, R: Renderable>(
     href: &H,
     children: &R,
 ) -> impl Renderable {
-    maud! { a class="text-ink-strong hover:text-accent" href=(href) { (children) } }
+    maud! { a.text-ink-strong.hover:text-accent href=(href) { (children) } }
 }
 
 /// Returns the URL of the image to show at `px` CSS pixels.
@@ -77,7 +77,7 @@ pub fn src(icon: Icon, px: u32) -> impl Renderable<AttributeValue> {
 #[component]
 pub fn icon_image(icon: Icon, px: u32) -> impl Renderable {
     maud! {
-        img class="block shrink-0 bg-surface"
+        img.block.shrink-0.bg-surface
             style={ "width:" (px) "px;height:" (px) "px" }
             src=(src(icon, px))
             width=(px)
@@ -96,9 +96,9 @@ pub fn affiliation<'a, H: Renderable<AttributeValue>>(
     name: &'a str,
 ) -> impl Renderable {
     maud! {
-        a class="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted hover:text-accent" href=(href) {
+        a.flex.min-w-0.items-center."gap-1.5".text-xs.text-ink-muted.hover:text-accent href=(href) {
             IconImage icon=logo px=ICON_INLINE;
-            span class="truncate" { (name) }
+            span.truncate { (name) }
         }
     }
 }
@@ -157,13 +157,13 @@ pub fn system_line<'a>(system: &'a System) -> impl Renderable {
             Security status=status; " "
         }
         @if system.known {
-            a class="text-ink hover:text-accent" href={ "/system/" (system.id) } { (system.name) }
+            a.text-ink.hover:text-accent href={ "/system/" (system.id) } { (system.name) }
         } @else {
-            span class="text-ink" { (system.name) }
+            span.text-ink { (system.name) }
         }
         @if let Some(region) = &system.region {
             " "
-            a class="text-ink-muted hover:text-accent" href={ "/region/" (region.id) } {
+            a.text-ink-muted.hover:text-accent href={ "/region/" (region.id) } {
                 (region.name)
             }
         }
@@ -204,7 +204,7 @@ pub fn party_name<'a>(
         } @else if let (Some(ship), Some(href)) = (ship, ship_href) {
             EntityLink href=href { (ship.name) }
         } @else {
-            span class="text-ink-strong" {
+            span.text-ink-strong {
                 (ship.map_or(unknown, |ship| &ship.name))
             }
         }
@@ -215,11 +215,9 @@ pub fn party_name<'a>(
 #[component]
 pub fn tip_box() -> impl Renderable {
     maud! {
-        div class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full \
-                   border border-line-strong bg-surface px-2 py-1 font-mono text-xs \
-                   whitespace-nowrap text-ink-strong"
-            hidden
-            data-tip-box {}
+        div.pointer-events-none.absolute.z-10 ."-translate-x-1/2"."-translate-y-full".border
+            .border-line-strong.bg-surface.px-2.py-1.font-mono.text-xs.whitespace-nowrap
+            .text-ink-strong hidden data-tip-box {}
     }
 }
 
@@ -227,9 +225,7 @@ pub fn tip_box() -> impl Renderable {
 #[component]
 pub fn blank(px: u32) -> impl Renderable {
     maud! {
-        div class="shrink-0 bg-surface"
-            style={ "width:" (px) "px;height:" (px) "px" }
-            aria-hidden="true" {}
+        div.shrink-0.bg-surface style={ "width:" (px) "px;height:" (px) "px" } aria-hidden="true" {}
     }
 }
 
@@ -238,8 +234,8 @@ pub fn blank(px: u32) -> impl Renderable {
 pub fn fact<'a, R: Renderable>(label: &'a str, children: &R) -> impl Renderable {
     maud! {
         span {
-            span class="text-ink-muted" { (label) " " }
-            span class="text-ink-strong" { (children) }
+            span.text-ink-muted { (label) " " }
+            span.text-ink-strong { (children) }
         }
     }
 }
@@ -247,7 +243,7 @@ pub fn fact<'a, R: Renderable>(label: &'a str, children: &R) -> impl Renderable 
 /// Renders the row of `Fact`s at the bottom of a `Hero`.
 #[component]
 pub fn facts<R: Renderable>(children: &R) -> impl Renderable {
-    maud! { div class="flex flex-wrap gap-x-4 gap-y-1 text-xs" { (children) } }
+    maud! { div.flex.flex-wrap.gap-x-4.gap-y-1.text-xs { (children) } }
 }
 
 /// Renders the top of an entity page. `kind` is what the entity is, and the
@@ -263,14 +259,14 @@ pub fn hero<'a, R: Renderable>(
     children: &R,
 ) -> impl Renderable {
     maud! {
-        section class="flex flex-wrap border-b border-line" {
-            div class="flex min-w-0 flex-[1_1_24rem] items-center gap-4 p-4" {
+        section.flex.flex-wrap.border-b.border-line {
+            div.flex.min-w-0 ."flex-[1_1_24rem]".items-center.gap-4.p-4 {
                 @if let Some(picture) = picture {
                     IconImage icon=picture px=ICON_HERO;
                 }
-                div class="flex min-w-0 flex-col gap-1.5" {
-                    div class="font-mono text-xs text-ink-muted" { (kind) " " (id) }
-                    h1 class="text-2xl font-semibold text-ink-strong" { (name) }
+                div.flex.min-w-0.flex-col."gap-1.5" {
+                    div.font-mono.text-xs.text-ink-muted { (kind) " " (id) }
+                    h1.text-2xl.font-semibold.text-ink-strong { (name) }
                     (children)
                 }
             }
@@ -302,13 +298,13 @@ fn stats_table<'a>(stats: &'a EntityStats, sides: Sides) -> impl Renderable {
 
     // The table goes below the name on screens that are too narrow for it to fit beside it.
     maud! {
-        div class="min-w-0 flex-[1_1_100%] overflow-x-auto border-l border-line mid:flex-none" {
-            table class="h-full w-full" {
+        div.min-w-0 ."flex-[1_1_100%]".overflow-x-auto.border-l.border-line.mid:flex-none {
+            table.h-full.w-full {
                 thead {
                     tr {
                         td {}
                         @for column in columns {
-                            th class={ (LABEL) " border-l border-line-soft px-4 py-1.5 text-right" }
+                            th.(LABEL).border-l.border-line-soft.px-4 ."py-1.5".text-right
                                 scope="col" { (column) }
                         }
                     }
@@ -328,8 +324,8 @@ const STATS_CELL: &str = "border-l border-line-soft px-4 py-1.5 text-right font-
 #[component]
 fn stats_row<'a>(label: &'a str, totals: &'a Totals, sided: bool) -> impl Renderable {
     maud! {
-        tr class="border-t border-line-soft" {
-            th class={ (LABEL) " px-4 py-1.5 text-left" } scope="row" { (label) }
+        tr.border-t.border-line-soft {
+            th.(LABEL).px-4 ."py-1.5".text-left scope="row" { (label) }
             td.(STATS_CELL).text-kill { (fmt::number(totals.ships_destroyed)) }
             @if sided {
                 td.(STATS_CELL).text-loss { (fmt::number(totals.ships_lost)) }
@@ -352,7 +348,7 @@ fn stats_row<'a>(label: &'a str, totals: &'a Totals, sided: bool) -> impl Render
 /// `closed` for an alliance or corporation and `deleted` for a character.
 #[component]
 pub fn gone_tag(how: &'static str) -> impl Renderable {
-    maud! { span class={ (TAG) " border border-line-strong px-1 text-ink-muted" } { (how) } }
+    maud! { span.(TAG).border.border-line-strong.px-1.text-ink-muted { (how) } }
 }
 
 /// Renders a link with the logo and name of a corporation or alliance, for a `Hero`.
@@ -363,9 +359,9 @@ pub fn logo_link<H: Renderable<AttributeValue>, R: Renderable>(
     children: &R,
 ) -> impl Renderable {
     maud! {
-        a class="flex items-center gap-2 text-ink-strong hover:text-accent" href=(href) {
+        a.flex.items-center.gap-2.text-ink-strong.hover:text-accent href=(href) {
             IconImage icon=logo px=ICON_LOGO;
-            span class="truncate" { (children) }
+            span.truncate { (children) }
         }
     }
 }

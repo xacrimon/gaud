@@ -75,8 +75,7 @@ fn field<'a>(
 
     maud! {
         Labelled id=(attribute! { (id) "-" (name) }) title=title mistake=mistake grows=true {
-            textarea class={ (FIELD) " h-auto flex-none resize-y py-1.5" }
-                id={ (id) "-" (name) }
+            textarea #{ (id) "-" (name) }.(FIELD).h-auto.flex-none.resize-y."py-1.5"
                 name=(name)
                 rows=1
                 placeholder=(placeholder)
@@ -91,15 +90,15 @@ fn field<'a>(
 #[component]
 fn kinds<'a>(typed: &'a Typed, sources: &'a [Source]) -> impl Renderable {
     maud! {
-        div class="flex flex-col gap-1.5" {
+        div.flex.flex-col."gap-1.5" {
             @for source in Source::EVERY.into_iter().filter(|source| sources.contains(source)) {
-                div class="flex flex-wrap items-baseline gap-x-4 gap-y-1" {
-                    span class={ (LABEL) " w-16" } {
+                div.flex.flex-wrap.items-baseline.gap-x-4.gap-y-1 {
+                    span.(LABEL).w-16 {
                         @if sources.len() > 1 { (source.place()) } @else { "what" }
                     }
                     @for kind in Kind::EVERY.into_iter().filter(|kind| kind.source() == source) {
-                        label class="flex items-center gap-1.5 font-mono text-xs text-ink" {
-                            input class="accent-accent"
+                        label.flex.items-center."gap-1.5".font-mono.text-xs.text-ink {
+                            input.accent-accent
                                 type="checkbox"
                                 name="kinds"
                                 value=(kind.value())
@@ -115,7 +114,7 @@ fn kinds<'a>(typed: &'a Typed, sources: &'a [Source]) -> impl Renderable {
 
 #[component]
 pub fn field_row<R: Renderable>(children: &R) -> impl Renderable {
-    maud! { div class="flex flex-wrap gap-3" { (children) } }
+    maud! { div.flex.flex-wrap.gap-3 { (children) } }
 }
 
 /// Renders a field with its label above and any mistake below it.
@@ -131,11 +130,11 @@ pub fn labelled<'a, I: Renderable<AttributeValue>, R: Renderable>(
     children: &R,
 ) -> impl Renderable {
     maud! {
-        div class=(if grows { "flex min-w-48 flex-1 flex-col gap-1" } else { "flex flex-col gap-1" }) {
-            label class=(LABEL) for=(id) { (title) }
+        div.flex.flex-col.gap-1.min-w-48[grows].flex-1[grows] {
+            label.(LABEL) for=(id) { (title) }
             (children)
             @if let Some(mistake) = mistake {
-                p class="font-mono text-xs text-loss" { (mistake) }
+                p.font-mono.text-xs.text-loss { (mistake) }
             }
         }
     }

@@ -40,7 +40,7 @@ fn render(cx: &App, added: &[User]) -> Html {
 #[component]
 fn listed(cx: &App, added: &[User], problem: Option<&str>) -> Html {
     html!(cx,
-        div id="wabbit-users" {
+        div #wabbit-users {
             @listing::problem(problem)
             @listing::table_of(&["name", "role", "added", ""]) {
                 @for user in added { @row(user) }

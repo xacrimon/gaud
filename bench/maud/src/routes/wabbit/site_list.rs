@@ -33,7 +33,7 @@ fn render(app: &App, shown: &Shown) -> Html {
         @if first { (characters(&shown.ours, None)) }
         (up(app.now, shown))
         (head(shown))
-        form class="flex flex-col gap-3 border-b border-line px-4 py-3" action=(addresses::SITES) {
+        form.flex.flex-col.gap-3.border-b.border-line.px-4.py-3 action=(addresses::SITES) {
             (filter_fields::render(&asked.typed, &asked.mistakes, &[Source::Sites], true, "sites"))
             (paging::period_row(app.now, &asked.scrolled.period, |since, until| {
                 asked.link(addresses::SITES, &[("from", since), ("until", until)])
@@ -64,7 +64,7 @@ pub fn sites_live(app: &App, sites: &Sites) -> Html {
 fn characters(ours: &Ours, problem: Option<&str>) -> Html {
     let note = html! { "each sees who is in its system" };
     html! {
-        div id=(CHARACTERS) {
+        div #(CHARACTERS) {
             (listing::problem(problem))
             (components::section_head("our characters", Some(note), None))
             @if !ours.idle.is_empty() { (send(&ours.idle)) }
@@ -77,18 +77,17 @@ fn characters(ours: &Ours, problem: Option<&str>) -> Html {
 fn send(idle: &[Named]) -> Html {
     let fields = html! {
         (listing::failure("Could not send that character."))
-        label class=(LABEL) for="traveller" { "send to pochven" }
-        div class="flex max-w-2xl flex-wrap gap-1.5" {
-            select class="h-[30px] border border-line-strong bg-bg px-2 font-mono text-xs"
-                id="traveller"
+        label.(LABEL) for="traveller" { "send to pochven" }
+        div.flex.max-w-2xl.flex-wrap."gap-1.5" {
+            select."h-[30px]".border.border-line-strong.bg-bg.px-2.font-mono.text-xs #traveller
                 name="character_id" {
                 @for character in idle {
                     option value=(character.id) { (character.name) }
                 }
             }
-            button class=(SUBMIT) type="submit" { "send" }
+            button.(SUBMIT) type="submit" { "send" }
         }
-        p class="font-mono text-xs text-ink-muted" {
+        p.font-mono.text-xs.text-ink-muted {
             "The character docks in an NPC station, in a system where none of the others are if \
              possible. From outside Pochven it first flies to Jita and buys a filament with its \
              own ISK, for which it claims the daily goal for gate jumps if needed. It leaves any \
@@ -108,7 +107,7 @@ fn send(idle: &[Named]) -> Html {
 
 fn present(ours: &Ours) -> Html {
     html! {
-        div id=(PRESENT) {
+        div #(PRESENT) {
             @if ours.present.is_empty() {
                 (components::empty("None are in Pochven or on their way there."))
             } @else {
@@ -153,7 +152,7 @@ fn stop(one: &Present) -> Html {
 fn whereabouts(one: &Present) -> Html {
     let Some(location) = &one.location else {
         return html! {
-            span class="text-loss" { "not online, goes on once it is" }
+            span.text-loss { "not online, goes on once it is" }
         };
     };
 
@@ -161,7 +160,7 @@ fn whereabouts(one: &Present) -> Html {
         (place(location))
         @if one.has_order {
             @match (&one.why_stuck, &one.heading) {
-                (Some(why), _) => { ", " span class="text-loss" { (why) } }
+                (Some(why), _) => { ", " span.text-loss { (why) } }
                 (None, Some(heading)) if heading.to_jita && heading.left == 0 => {
                     ", getting a filament"
                 }
@@ -177,7 +176,7 @@ fn whereabouts(one: &Present) -> Html {
 fn up(now: i64, shown: &Shown) -> Html {
     let Some(up) = &shown.up else {
         return html! {
-            div id=(UP) {}
+            div #(UP) {}
         };
     };
 
@@ -191,7 +190,7 @@ fn up(now: i64, shown: &Shown) -> Html {
     };
 
     html! {
-        div id=(UP) {
+        div #(UP) {
             (components::section_head(&heading, Some(checked(now, shown)), None))
             @if shown.heard.is_none() {
                 (components::empty("We haven't got the sites from EVE yet."))
@@ -211,11 +210,11 @@ fn checked(now: i64, shown: &Shown) -> Html {
     html! {
         @match shown.heard {
             Some(heard) if shown.is_watched => {
-                span class="text-kill" { "watched" }
+                span.text-kill { "watched" }
                 ", last checked " (fmt::duration(now - heard)) " ago"
             }
             heard => {
-                span class="text-loss" { "not watched" }
+                span.text-loss { "not watched" }
                 @if let Some(heard) = heard { " since " (Timestamp(heard)) }
                 ", which takes a character in Pochven with an up-to-date skynet"
             }
@@ -243,7 +242,7 @@ fn up_row(now: i64, one: &Up, shown: &Shown) -> Html {
 fn head(shown: &Shown) -> Html {
     let note = html! { "newest first, times can be some minutes late" };
     html! {
-        div id=(HEAD) {
+        div #(HEAD) {
             (components::section_head("history", Some(note), pager(shown).as_ref()))
         }
     }
@@ -270,7 +269,7 @@ fn changes(shown: &Shown) -> Html {
     };
 
     html! {
-        div id=(CHANGES) {
+        div #(CHANGES) {
             @if shown.changes.is_empty() {
                 (components::empty(nothing))
             } @else {
@@ -285,17 +284,17 @@ fn changes(shown: &Shown) -> Html {
 
 fn change_row(change: &SiteChange, shown: &Shown) -> Html {
     html! {
-        tr class="border-b border-line-soft" {
-            td class={ (CELL) " text-ink-muted md:whitespace-nowrap" } { (Timestamp(change.at)) }
-            td class={ (CELL) " md:whitespace-nowrap" } { (system(&change.system, &shown.asked)) }
+        tr.border-b.border-line-soft {
+            td.(CELL).text-ink-muted.md:whitespace-nowrap { (Timestamp(change.at)) }
+            td.(CELL).md:whitespace-nowrap { (system(&change.system, &shown.asked)) }
             // `w-full` makes this cell take the remaining width.
-            td class={ (CELL) " w-full text-ink-muted" } {
+            td.(CELL).w-full.text-ink-muted {
                 (site(&change.site))
                 " "
                 @if change.appeared {
-                    span class="text-kill" { "appeared" }
+                    span.text-kill { "appeared" }
                 } @else {
-                    span class="text-loss" { "gone" }
+                    span.text-loss { "gone" }
                 }
                 " "
                 @if !change.seen { (UNSEEN) }
@@ -315,7 +314,7 @@ fn change_row(change: &SiteChange, shown: &Shown) -> Html {
 
 fn site(name: &str) -> Html {
     html! {
-        span class="text-ink-strong" { (name) }
+        span.text-ink-strong { (name) }
     }
 }
 

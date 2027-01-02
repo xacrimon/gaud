@@ -56,7 +56,7 @@ pub fn list_refused(data: &Proxies) -> Html {
 /// Renders the manually added proxies. `problem` is the reason one couldn't be added.
 fn listed(added: &[Added], problem: Option<&str>) -> Html {
     html! {
-        div id="skynet-proxies" {
+        div #skynet-proxies {
             (listing::problem(problem))
             @if added.is_empty() {
                 (components::empty("No proxies yet."))
@@ -85,7 +85,7 @@ fn row(one: &Added) -> Html {
 /// Renders the proxy lists. `problem` is the reason one couldn't be added.
 fn lists_listed(lists: &[ProxyList], problem: Option<&str>) -> Html {
     html! {
-        div id="skynet-proxy-lists" {
+        div #skynet-proxy-lists {
             (listing::problem(problem))
             @if lists.is_empty() {
                 (components::empty("No lists yet."))
@@ -101,11 +101,11 @@ fn lists_listed(lists: &[ProxyList], problem: Option<&str>) -> Html {
 fn list_row(one: &ProxyList) -> Html {
     let name = html! {
         (one.url)
-        span class="block text-ink-muted" {
+        span.block.text-ink-muted {
             "added " (Timestamp(one.added_at)) " by " (one.added_by)
         }
         @if let Some(error) = &one.error {
-            span class="block text-loss" { "last try failed: " (error) }
+            span.block.text-loss { "last try failed: " (error) }
         }
     };
 

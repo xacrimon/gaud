@@ -40,7 +40,7 @@ pub fn refused(data: &Users) -> impl ToHtml {
 /// Renders the users. `problem` is the reason one couldn't be added.
 fn listed(added: &[User], problem: Option<&str>) -> impl ToHtml {
     html_lazy! {
-        div id="wabbit-users" {
+        div #wabbit-users {
             (listing::problem(problem))
             (listing::table_of(&["name", "role", "added", ""], html_lazy! {
                 @for user in added { (row(user)) }

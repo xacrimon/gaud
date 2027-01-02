@@ -29,7 +29,7 @@ pub fn news(shown: &Local) -> impl Renderable {
 #[component]
 fn local_list<'a>(shown: &'a Local) -> impl Renderable {
     maud! {
-        div id=(ID) {
+        div #(ID) {
             @if shown.followed.is_empty() {
                 Empty message="None of our characters are in a system right now.";
             } @else {
@@ -73,7 +73,7 @@ fn followed_row<'a>(one: &'a Followed) -> impl Renderable {
             Name { LocalLink system=(&one.system); }
             Cell {
                 @if let Some(live) = &one.live {
-                    span class="text-ink-strong" { (fmt::number(live.count)) }
+                    span.text-ink-strong { (fmt::number(live.count)) }
                 } @else {
                     "hidden by EVE"
                 }
@@ -104,11 +104,11 @@ pub fn on_map(system_id: u64, count: Option<u64>, last_watched: Option<i64>) -> 
     maud! {
         @if count.is_some() || last_watched.is_some() {
             p {
-                a class="text-ink-strong hover:text-accent" href=(addresses::local(system_id)) {
+                a.text-ink-strong.hover:text-accent href=(addresses::local(system_id)) {
                     @if let Some(count) = count { (fmt::number(count)) " in local" } @else { "local" }
                 }
                 @if let (None, Some(at)) = (count, last_watched) {
-                    span class="text-ink-muted" { ", last seen " (fmt::timestamp(at)) }
+                    span.text-ink-muted { ", last seen " (fmt::timestamp(at)) }
                 }
             }
         }

@@ -25,15 +25,15 @@ pub fn wheel(
     let edge = CENTER - HULL_RADIUS;
 
     html!(cx,
-        div class="relative w-[420px] max-w-full" data-tips {
-            svg class="block h-auto w-full"
+        div.relative."w-[420px]".max-w-full data-tips {
+            svg.block.h-auto.w-full
                 viewBox={ "0 0 " (SIZE) " " (SIZE) }
                 role="img"
                 aria-label={ (hull_name) " fitting" } {
                 defs {
-                    clipPath id="wheel-hull" { circle cx=(CENTER) cy=(CENTER) r=(HULL_RADIUS) {} }
+                    clipPath #wheel-hull { circle cx=(CENTER) cy=(CENTER) r=(HULL_RADIUS) {} }
                 }
-                circle class="fill-surface" cx=(CENTER) cy=(CENTER) r=(RIM) {}
+                circle.fill-surface cx=(CENTER) cy=(CENTER) r=(RIM) {}
                 image clip-path="url(#wheel-hull)"
                     href=(components::src(hull, HULL_RADIUS * 2))
                     x=(edge)
@@ -41,7 +41,7 @@ pub fn wheel(
                     width=(HULL_RADIUS * 2)
                     height=(HULL_RADIUS * 2) {}
                 @for radius in [HULL_RADIUS, RIM] {
-                    circle class="fill-none stroke-line-strong"
+                    circle.fill-none.stroke-line-strong
                         cx=(CENTER)
                         cy=(CENTER)
                         r=(radius)
@@ -74,7 +74,7 @@ fn well(cx: &App, item: Option<&Fitted<'_>>, band: &Band, angle: f64) -> Html {
     let half = (band.step - band.gap) / 2.0;
 
     html!(cx,
-        path class=(colours) d=(sector(band.inner, band.outer, angle - half, angle + half)) {}
+        path.(colours) d=(sector(band.inner, band.outer, angle - half, angle + half)) {}
         @if let Some(item) = item {
             @icon(item, (band.inner + band.outer) / 2.0, angle, band.icon)
         }

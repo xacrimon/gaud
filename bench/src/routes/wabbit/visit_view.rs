@@ -31,22 +31,12 @@ pub struct Row<'a> {
 /// Renders how someone came or went, and where from or to.
 #[component]
 fn moved(cx: &App, how: How, place: Option<&str>) -> Html {
-    let (words, place) = match (how.jumped_to(), place) {
-        (Some(jumped_to), Some(to)) => (format!("{jumped_to} {to}"), None),
-        _ => (how.words().to_owned(), place),
-    };
-    let words = if how.is_to_ship() {
-        format!("{words} the ship")
-    } else {
-        words
-    };
-
     if how.is_unseen() {
-        return html!(cx, span class="text-ink-muted" { (words) });
+        return html!(cx, span.text-ink-muted { (how.words()) });
     }
 
     if how == How::Went(Went::Destroyed) {
-        return html!(cx, span class="text-loss" { (words) });
+        return html!(cx, span.text-loss { (how.words()) });
     }
 
     let strong = if how.is_jump() {
@@ -55,9 +45,13 @@ fn moved(cx: &App, how: How, place: Option<&str>) -> Html {
         "text-ink-strong"
     };
     html!(cx,
-        span class=(strong) { (words) }
-        @if let Some(place) = place {
-            span class="text-ink-muted" { " " (place) }
+        @if let (Some(jumped_to), Some(to)) = (how.jumped_to(), place) {
+            span.(strong) { (jumped_to) " " (to) }
+        } @else {
+            span.(strong) { (how.words()) @if how.is_to_ship() { " the ship" } }
+            @if let Some(place) = place {
+                span.text-ink-muted { " " (place) }
+            }
         }
     )
 }
@@ -70,16 +64,16 @@ fn moved(cx: &App, how: How, place: Option<&str>) -> Html {
 pub fn render(
     cx: &App,
     history: &History,
-    there: Html,
-    rows: Vec<Row<'_>>,
+    rows: &[Row<'_>],
     source: Source,
     changes: bool,
+    there: &Html,
 ) -> Html {
     let content = html!(cx,
         @if history.is_first() { (there) }
         @head(history)
         @filter_form(history, source)
-        @listed(history, &rows)
+        @listed(history, rows)
     );
 
     if history.is_first() && changes {
@@ -93,7 +87,7 @@ pub fn render(
 #[component]
 pub fn panel(cx: &App, heading: &str, note: &Html, actions: Option<&Html>, content: &Html) -> Html {
     html!(cx,
-        div id=(THERE) {
+        div #(THERE) {
             @components::section_head(heading) {
                 @components::note { (note) }
                 @components::actions(actions)
@@ -117,11 +111,11 @@ pub fn report_buttons(cx: &App, history: &History) -> Option<Html> {
 
 /// Renders the partials that keep the first page up to date.
 #[component]
-pub fn news(cx: &App, history: &History, there: Html, rows: Vec<Row<'_>>) -> Html {
+pub fn news(cx: &App, history: &History, rows: &[Row<'_>], there: &Html) -> Html {
     html!(cx,
         @frame::piece(THERE) { (there) }
         @frame::piece(HEAD) { @head(history) }
-        @frame::piece(VISITS) { @listed(history, &rows) }
+        @frame::piece(VISITS) { @listed(history, rows) }
     )
 }
 
@@ -130,7 +124,7 @@ fn head(cx: &App, history: &History) -> Html {
     let pager = pager(cx, history);
 
     html!(cx,
-        div id=(HEAD) {
+        div #(HEAD) {
             @components::section_head("visits") {
                 @components::note { "most recent departure first" }
                 @components::actions(pager.as_ref())
@@ -158,7 +152,7 @@ fn filter_form(cx: &App, history: &History, source: Source) -> Html {
     let to = move |since: &str, until: &str| history.link(&[("from", since), ("until", until)]);
 
     html!(cx,
-        form class="flex flex-col gap-2.5 border-b border-line px-4 py-3" action=(history.path) {
+        form.flex.flex-col.gap-2.5.border-b.border-line.px-4.py-3 action=(history.path) {
             @filter_fields::render(&asked.typed, &asked.mistakes, &[source], false, "visits")
             @paging::period_row(&asked.scrolled.period, &to)
         }
@@ -177,7 +171,7 @@ fn listed(cx: &App, history: &History, rows: &[Row<'_>]) -> Html {
     let pager = pager(cx, history);
 
     html!(cx,
-        div id=(VISITS) {
+        div #(VISITS) {
             @if rows.is_empty() && history.breaks.is_empty() {
                 @components::empty(nobody)
             } @else {
@@ -198,11 +192,11 @@ pub fn visit_table(
     now: i64,
 ) -> Html {
     html!(cx,
-        table class="w-full" {
-            thead class="max-md:hidden" {
-                tr class="border-b border-line" {
+        table.w-full {
+            thead."max-md:hidden" {
+                tr.border-b.border-line {
                     @for one in HEADINGS {
-                        th class={ "px-4 py-1.5 text-left " <LABEL> } { (one) }
+                        th.px-4.py-1.5.text-left.<LABEL> { (one) }
                     }
                 }
             }
@@ -233,7 +227,7 @@ fn by_day(cx: &App, rows: &[Row<'_>], breaks: &[Break], watched: &Watched, now: 
         @for (index, (at, one)) in timed.iter().enumerate() {
             // The day is a heading above its first entry, except for today.
             @if day(*at) != day(now) && (index == 0 || day(timed[index - 1].0) != day(*at)) {
-                tr class="border-b border-line-soft bg-surface" {
+                tr.border-b.border-line-soft.bg-surface {
                     @listing::cell[."max-md:block" colspan=(HEADINGS.len())] {
                         (fmt::date(*at))
                     }
@@ -257,9 +251,9 @@ const TIME: Escaped = escaped!("whitespace-nowrap text-ink-muted max-md:pl-4");
 fn pause(cx: &App, one: &Break) -> Html {
     let lasted = one.ended_at - one.started_at;
     html!(cx,
-        tr class={ <ROW> " bg-surface" } {
+        tr.<ROW>.bg-surface {
             td.<CELL>.<TIME> { (fmt::time_of_day(one.ended_at)) }
-            td class={ <CELL> " text-ink-muted" } colspan=(HEADINGS.len() - 1) {
+            td.<CELL>.text-ink-muted colspan=(HEADINGS.len() - 1) {
                 "watched again " @if lasted >= 60 { "after " } (fmt::stay(lasted, true))
             }
         }
@@ -271,21 +265,21 @@ fn visit(cx: &App, row: &Row<'_>, watched: &Watched) -> Html {
     let visit = row.visit;
 
     html!(cx,
-        tr class=<ROW> {
+        tr.<ROW> {
             td.<CELL>.<TIME> { (fmt::time_of_day(visit.left_at.unwrap_or(visit.arrived_at))) }
-            td class={ <CELL> " md:w-3/10" } {
+            td.<CELL>."md:w-3/10" {
                 @pilot(&visit.pilot)
-                div class="text-ink-muted" { (row.about) }
+                div.text-ink-muted { (row.about) }
             }
-            td class={ <CELL> " md:w-3/10 max-md:col-start-2" } {
+            td.<CELL>."md:w-3/10"."max-md:col-start-2" {
                 @moved(How::Came(visit.came), row.came.as_deref())
             }
-            td class={ <CELL> " whitespace-nowrap text-ink-muted max-md:hidden" } {
+            td.<CELL>.whitespace-nowrap.text-ink-muted."max-md:hidden" {
                 (stay(watched, visit))
             }
-            td class={ <CELL> " md:w-3/10 max-md:col-start-2" } {
+            td.<CELL>."md:w-3/10"."max-md:col-start-2" {
                 @match visit.went {
-                    None => span class="text-kill" { "still there" }
+                    None => span.text-kill { "still there" }
                     Some(went) => { @moved(How::Went(went), row.went.as_deref()) }
                 }
             }
@@ -298,7 +292,7 @@ pub fn pilot(cx: &App, who: &Pilot) -> Html {
     html!(cx,
         @components::entity_link(text!("/character/" (who.character.id)), &who.character.name)
         @if let Some(ticker) = &who.corporation_ticker {
-            span class="text-ink-muted" { " [" (ticker) "]" }
+            span.text-ink-muted { " [" (ticker) "]" }
         }
     )
 }

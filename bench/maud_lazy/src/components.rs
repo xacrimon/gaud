@@ -10,8 +10,8 @@ use std::fmt::Arguments;
 /// `note`, then `actions`, or neither.
 pub fn section_head(heading: impl ToHtml, rest: impl ToHtml) -> impl ToHtml {
     html_lazy! {
-        header class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2" {
-            h2 class=(HEADING) { (heading) }
+        header.flex.flex-wrap.items-center.gap-x-4.gap-y-2.border-b.border-line.px-4.py-2 {
+            h2.(HEADING) { (heading) }
             (rest)
         }
     }
@@ -20,7 +20,7 @@ pub fn section_head(heading: impl ToHtml, rest: impl ToHtml) -> impl ToHtml {
 /// Renders the muted text next to the heading of a `section_head`.
 pub fn note(note: impl ToHtml) -> impl ToHtml {
     html_lazy! {
-        span class="font-mono text-xs text-ink-muted" { (note) }
+        span.font-mono.text-xs.text-ink-muted { (note) }
     }
 }
 
@@ -28,7 +28,7 @@ pub fn note(note: impl ToHtml) -> impl ToHtml {
 pub fn actions(actions: Option<impl ToHtml>) -> impl ToHtml {
     html_lazy! {
         @if let Some(actions) = &actions {
-            div class="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1" { (actions) }
+            div.ml-auto.flex.flex-wrap.items-center.gap-x-4.gap-y-1 { (actions) }
         }
     }
 }
@@ -45,22 +45,22 @@ pub fn panel(heading: &str, about: impl ToHtml, body: impl ToHtml) -> impl ToHtm
 /// Renders the message of a section that has nothing to list.
 pub fn empty(message: &str) -> impl ToHtml {
     html_lazy! {
-        div class="px-4 py-3 text-ink-muted" { (message) }
+        div.px-4.py-3.text-ink-muted { (message) }
     }
 }
 
 pub fn detail(label: &str, value: impl ToHtml) -> impl ToHtml {
     html_lazy! {
-        div class="flex gap-4 border-b border-line-soft px-4 py-1.5 last:border-0" {
-            dt class="w-24 shrink-0 text-ink-muted" { (label) }
-            dd class="min-w-0 text-ink-strong" { (value) }
+        div.flex.gap-4.border-b.border-line-soft.px-4 ."py-1.5".last:border-0 {
+            dt.w-24.shrink-0.text-ink-muted { (label) }
+            dd.min-w-0.text-ink-strong { (value) }
         }
     }
 }
 
-pub fn entity_link(href: Arguments<'_>, name: impl ToHtml) -> impl ToHtml {
+pub fn entity_link(href: impl ToHtml, name: impl ToHtml) -> impl ToHtml {
     html_lazy! {
-        a class="text-ink-strong hover:text-accent" href=(href) { (name) }
+        a.text-ink-strong.hover:text-accent href=(href) { (name) }
     }
 }
 
@@ -80,7 +80,7 @@ impl ToHtml for Image {
 /// Renders the artwork of an entity at `px` CSS pixels.
 pub fn icon(icon: Icon, px: u32) -> impl ToHtml {
     html_lazy! {
-        img class="block shrink-0 bg-surface"
+        img.block.shrink-0.bg-surface
             style={ "width:" (px) "px;height:" (px) "px" }
             src=(Image(icon, px))
             width=(px)
@@ -94,9 +94,9 @@ pub fn icon(icon: Icon, px: u32) -> impl ToHtml {
 /// Renders a link with the small logo and name of a corporation, alliance or faction.
 pub fn affiliation(logo: Icon, href: Arguments<'_>, name: &str) -> impl ToHtml {
     html_lazy! {
-        a class="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted hover:text-accent" href=(href) {
+        a.flex.min-w-0.items-center."gap-1.5".text-xs.text-ink-muted.hover:text-accent href=(href) {
             (icon(logo, ICON_INLINE))
-            span class="truncate" { (name) }
+            span.truncate { (name) }
         }
     }
 }
@@ -149,13 +149,13 @@ pub fn system(system: &System) -> impl ToHtml {
             (security(status)) " "
         }
         @if system.known {
-            a class="text-ink hover:text-accent" href={ "/system/" (system.id) } { (system.name) }
+            a.text-ink.hover:text-accent href={ "/system/" (system.id) } { (system.name) }
         } @else {
-            span class="text-ink" { (system.name) }
+            span.text-ink { (system.name) }
         }
         @if let Some(region) = &system.region {
             " "
-            a class="text-ink-muted hover:text-accent" href={ "/region/" (region.id) } {
+            a.text-ink-muted.hover:text-accent href={ "/region/" (region.id) } {
                 (region.name)
             }
         }
@@ -186,18 +186,17 @@ pub fn party_name(
         @if let Some(character) = character {
             (entity_link(format_args!("/character/{}", character.id), &character.name))
         } @else if let (Some(ship), Some(href)) = (ship, ship_href) {
-            (entity_link(format_args!("{href}"), &ship.name))
+            (entity_link(href, &ship.name))
         } @else {
-            span class="text-ink-strong" { (ship.map_or(unknown, |ship| &ship.name)) }
+            span.text-ink-strong { (ship.map_or(unknown, |ship| &ship.name)) }
         }
     }
 }
 
 /// The box where the name of the icon under the mouse is shown.
 pub const TIP_BOX: Html = html! {
-    div class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full \
-               border border-line-strong bg-surface px-2 py-1 font-mono text-xs \
-               whitespace-nowrap text-ink-strong"
+    div.pointer-events-none.absolute.z-10 ."-translate-x-1/2"."-translate-y-full".border
+        .border-line-strong.bg-surface.px-2.py-1.font-mono.text-xs.whitespace-nowrap.text-ink-strong
         hidden
         data-tip-box {}
 };
@@ -205,9 +204,7 @@ pub const TIP_BOX: Html = html! {
 /// Renders an empty box in place of a missing icon, to keep rows aligned.
 pub fn blank(px: u32) -> impl ToHtml {
     html_lazy! {
-        div class="shrink-0 bg-surface"
-            style={ "width:" (px) "px;height:" (px) "px" }
-            aria-hidden="true" {}
+        div.shrink-0.bg-surface style={ "width:" (px) "px;height:" (px) "px" } aria-hidden="true" {}
     }
 }
 
@@ -215,8 +212,8 @@ pub fn blank(px: u32) -> impl ToHtml {
 pub fn fact(label: &str, value: impl ToHtml) -> impl ToHtml {
     html_lazy! {
         span {
-            span class="text-ink-muted" { (label) " " }
-            span class="text-ink-strong" { (value) }
+            span.text-ink-muted { (label) " " }
+            span.text-ink-strong { (value) }
         }
     }
 }
@@ -224,7 +221,7 @@ pub fn fact(label: &str, value: impl ToHtml) -> impl ToHtml {
 /// Renders the row of `fact`s at the bottom of a `hero`.
 pub fn facts(facts: impl ToHtml) -> impl ToHtml {
     html_lazy! {
-        div class="flex flex-wrap gap-x-4 gap-y-1 text-xs" { (facts) }
+        div.flex.flex-wrap.gap-x-4.gap-y-1.text-xs { (facts) }
     }
 }
 
@@ -239,14 +236,14 @@ pub fn hero(
     about: impl ToHtml,
 ) -> impl ToHtml {
     html_lazy! {
-        section class="flex flex-wrap border-b border-line" {
-            div class="flex min-w-0 flex-[1_1_24rem] items-center gap-4 p-4" {
+        section.flex.flex-wrap.border-b.border-line {
+            div.flex.min-w-0 ."flex-[1_1_24rem]".items-center.gap-4.p-4 {
                 @if let Some(picture) = picture {
                     (icon(picture, ICON_HERO))
                 }
-                div class="flex min-w-0 flex-col gap-1.5" {
-                    div class="font-mono text-xs text-ink-muted" { (kind) }
-                    h1 class="text-2xl font-semibold text-ink-strong" { (name) }
+                div.flex.min-w-0.flex-col."gap-1.5" {
+                    div.font-mono.text-xs.text-ink-muted { (kind) }
+                    h1.text-2xl.font-semibold.text-ink-strong { (name) }
                     (about)
                 }
             }
@@ -272,13 +269,13 @@ fn entity_stats(stats: &EntityStats, sides: Sides) -> impl ToHtml {
 
     // The table goes below the name on screens that are too narrow for it to fit beside it.
     html_lazy! {
-        div class="min-w-0 flex-[1_1_100%] overflow-x-auto border-l border-line mid:flex-none" {
-            table class="h-full w-full" {
+        div.min-w-0 ."flex-[1_1_100%]".overflow-x-auto.border-l.border-line.mid:flex-none {
+            table.h-full.w-full {
                 thead {
                     tr {
                         td {}
                         @for column in columns {
-                            th class={ (LABEL) " border-l border-line-soft px-4 py-1.5 text-right" }
+                            th.(LABEL).border-l.border-line-soft.px-4 ."py-1.5".text-right
                                 scope="col" { (column) }
                         }
                     }
@@ -297,8 +294,8 @@ const STATS_CELL: &str = "border-l border-line-soft px-4 py-1.5 text-right font-
 
 fn stats_row(label: &str, totals: &Totals, sided: bool) -> impl ToHtml {
     html_lazy! {
-        tr class="border-t border-line-soft" {
-            th class={ (LABEL) " px-4 py-1.5 text-left" } scope="row" { (label) }
+        tr.border-t.border-line-soft {
+            th.(LABEL).px-4 ."py-1.5".text-left scope="row" { (label) }
             td.(STATS_CELL).text-kill { (Number(totals.ships_destroyed)) }
             @if sided {
                 td.(STATS_CELL).text-loss { (Number(totals.ships_lost)) }
@@ -321,16 +318,16 @@ fn stats_row(label: &str, totals: &Totals, sided: bool) -> impl ToHtml {
 /// `closed` for an alliance or corporation and `deleted` for a character.
 pub fn gone_tag(how: &str) -> impl ToHtml {
     html_lazy! {
-        span class={ (TAG) " border border-line-strong px-1 text-ink-muted" } { (how) }
+        span.(TAG).border.border-line-strong.px-1.text-ink-muted { (how) }
     }
 }
 
 /// Renders a link with the logo and name of a corporation or alliance, for `hero`.
 pub fn logo_link(logo: Icon, href: Arguments<'_>, name: impl ToHtml) -> impl ToHtml {
     html_lazy! {
-        a class="flex items-center gap-2 text-ink-strong hover:text-accent" href=(href) {
+        a.flex.items-center.gap-2.text-ink-strong.hover:text-accent href=(href) {
             (icon(logo, ICON_LOGO))
-            span class="truncate" { (name) }
+            span.truncate { (name) }
         }
     }
 }

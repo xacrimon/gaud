@@ -3,10 +3,13 @@
 
 use crate::App;
 use crate::components::{FIELD, LABEL, SUBMIT};
-use gaud::{Attrs, Escaped, Html, LazyText, component, escaped, html};
+use gaud::{Attrs, Escaped, Html, LazyText, attrs, component, escaped, html, text};
 pub use shared::routes::wabbit::listing::*;
 
 pub const CELL: Escaped = escaped!("px-4 py-1.5 text-left font-mono text-xs");
+
+/// What a form above a list looks like, for the `[ ]` of a `posting`.
+pub const ADDING: Attrs<'static> = attrs!(.flex.flex-col.gap-1.5.border-b.border-line.px-4.py-3);
 
 /// Renders a form whose response replaces the element with the ID `target`.
 ///
@@ -15,15 +18,15 @@ pub const CELL: Escaped = escaped!("px-4 py-1.5 text-left font-mono text-xs");
 #[component]
 pub fn posting(
     cx: &App,
+    attrs: Attrs,
     post: LazyText,
     target: &str,
-    class: Option<&str>,
     problems: &[u16],
     reset: bool,
     content: &Html,
 ) -> Html {
     html!(cx,
-        form class=[class]
+        form ..attrs
             "hx-on::after:request"="if (ctx.response.status < 400) this.reset()"[reset]
             // The name of an attribute can't be made up while rendering, so these are the
             // statuses that the forms of the section answer with.
@@ -41,7 +44,7 @@ pub fn posting(
 pub fn failure(cx: &App, why: &str) -> Html {
     html!(cx,
         template data-failure {
-            p class="px-4 py-3 font-mono text-xs text-loss" { (why) }
+            p.px-4.py-3.font-mono.text-xs.text-loss { (why) }
         }
     )
 }
@@ -49,12 +52,12 @@ pub fn failure(cx: &App, why: &str) -> Html {
 #[component]
 pub fn add_form(cx: &App, form: &AddForm<'_>) -> Html {
     html!(cx,
-        @posting(&form.post, form.target, Some(ADDING), form.problems, true) {
+        @let id = text!((form.target) "-" (form.name));
+        @posting[..ADDING](&form.post, form.target, form.problems, true) {
             @failure(form.on_failure)
-            label class=<LABEL> for={ (form.target) "-" (form.name) } { (form.title) }
-            div class="flex max-w-md gap-1.5" {
-                input class=<FIELD>
-                    id={ (form.target) "-" (form.name) }
+            label.<LABEL> for=(id) { (form.title) }
+            div.flex.max-w-md.gap-1.5 {
+                input.<FIELD> #(id)
                     type="text"
                     name=(form.name)
                     placeholder=(form.placeholder)
@@ -62,7 +65,7 @@ pub fn add_form(cx: &App, form: &AddForm<'_>) -> Html {
                     pattern=r".*\S.*"
                     autocomplete="off"
                     required;
-                button class=<SUBMIT> type="submit" { (form.submit) }
+                button.<SUBMIT> type="submit" { (form.submit) }
             }
         }
     )
@@ -73,7 +76,7 @@ pub fn add_form(cx: &App, form: &AddForm<'_>) -> Html {
 pub fn problem(cx: &App, why: Option<&str>) -> Html {
     html!(cx,
         @if let Some(why) = why {
-            p class="border-b border-line px-4 py-3 font-mono text-xs text-loss" { (why) }
+            p.border-b.border-line.px-4.py-3.font-mono.text-xs.text-loss { (why) }
         }
     )
 }
@@ -81,11 +84,11 @@ pub fn problem(cx: &App, why: Option<&str>) -> Html {
 #[component]
 pub fn table_of(cx: &App, headings: &[&str], rows: &Html) -> Html {
     html!(cx,
-        table class="w-full" {
+        table.w-full {
             thead {
-                tr class="border-b border-line" {
+                tr.border-b.border-line {
                     @for heading in headings {
-                        th class={ "px-4 py-1.5 text-left " <LABEL> } { (heading) }
+                        th.px-4.py-1.5.text-left.<LABEL> { (heading) }
                     }
                 }
             }
@@ -98,24 +101,24 @@ pub fn table_of(cx: &App, headings: &[&str], rows: &Html) -> Html {
 /// possibly a `last` one.
 #[component]
 pub fn row(cx: &App, cells: &Html) -> Html {
-    html!(cx, tr class="border-b border-line-soft" { (cells) })
+    html!(cx, tr.border-b.border-line-soft { (cells) })
 }
 
 /// Renders the first cell of a `row`, which says what the row is about.
 #[component]
 pub fn name(cx: &App, name: &Html) -> Html {
-    html!(cx, td class={ <CELL> " wrap-anywhere text-ink-strong" } { (name) })
+    html!(cx, td.<CELL>.wrap-anywhere.text-ink-strong { (name) })
 }
 
 #[component]
 pub fn cell(cx: &App, attrs: Attrs, content: &Html) -> Html {
-    html!(cx, td class={ <CELL> " text-ink-muted" } ..attrs { (content) })
+    html!(cx, td.<CELL>.text-ink-muted ..attrs { (content) })
 }
 
 /// Renders the cell at the end of a `row` that its `action` is in.
 #[component]
 pub fn last(cx: &App, action: &Html) -> Html {
-    html!(cx, td class="px-4 py-1.5 text-right" { (action) })
+    html!(cx, td.px-4.py-1.5.text-right { (action) })
 }
 
 /// Renders a button that posts and replaces `target` with the response.
@@ -130,7 +133,8 @@ pub fn action(
     confirm: Option<LazyText>,
 ) -> Html {
     html!(cx,
-        button."font-mono text-xs text-ink-muted".@if confirm.is_none() { "hover:text-accent" } @else { "hover:text-loss" }
+        button.font-mono.text-xs.text-ink-muted
+            .@if confirm.is_none() { "hover:text-accent" } @else { "hover:text-loss" }
             type="button"
             hx-post=(post)
             hx-target={ "#" (target) }

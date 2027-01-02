@@ -19,20 +19,20 @@ pub fn result_list(search: &Search) -> impl Renderable {
         } @else if !query.is_empty() && search.items.is_empty() {
             Message { "No matches." }
         } @else if !query.is_empty() {
-            ul class=(FRAME) {
+            ul.(FRAME) {
                 @for (index, item) in search.items.iter().enumerate() {
-                    li class="border-b border-line-soft last:border-0" {
+                    li.border-b.border-line-soft.last:border-0 {
                         // Enter opens the active row. It starts as the first one, and the script
                         // moves it with the arrow keys and the mouse.
-                        a class="flex items-center gap-2.5 px-2.5 py-1 data-active:bg-line"
+                        a.flex.items-center."gap-2.5"."px-2.5".py-1.data-active:bg-line
                             href={ "/" (item.kind.path()) "/" (item.id) }
                             data-active[index == 0] {
                             Picture item=item;
-                            span class="min-w-0 grow truncate font-medium text-ink-strong" { (item.name) }
+                            span.min-w-0.grow.truncate.font-medium.text-ink-strong { (item.name) }
                             @if item.closed {
                                 GoneTag how=(if item.kind == Kind::Character { "deleted" } else { "closed" });
                             }
-                            span class="font-mono text-[11px] text-ink-muted" { (item.kind.text()) }
+                            span.font-mono."text-[11px]".text-ink-muted { (item.kind.text()) }
                         }
                     }
                 }
@@ -43,7 +43,7 @@ pub fn result_list(search: &Search) -> impl Renderable {
 
 #[component]
 fn message<R: Renderable>(children: &R) -> impl Renderable {
-    maud! { div class={ (FRAME) " px-2.5 py-1.5 text-ink-muted" } { (children) } }
+    maud! { div.(FRAME)."px-2.5"."py-1.5".text-ink-muted { (children) } }
 }
 
 #[component]

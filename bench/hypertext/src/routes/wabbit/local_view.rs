@@ -55,7 +55,7 @@ fn in_system<'a>(shown: &'a Local) -> impl Renderable {
             TherePanel heading=(&heading)
                 note=(maud_borrow! {
                     "besides " (by) ", "
-                    span class="text-kill" { "watched" }
+                    span.text-kill { "watched" }
                     " since " (fmt::timestamp(live.since))
                 })
                 reported=(Some(history)) {
@@ -76,7 +76,7 @@ fn in_system<'a>(shown: &'a Local) -> impl Renderable {
         } @else {
             TherePanel heading="in system"
                 note=(maud! {
-                    span class="text-loss" { "not watched right now" }
+                    span.text-loss { "not watched right now" }
                     // These visits are ended if the system stays unwatched for too long.
                     @if !history.there.is_empty() {
                         ", " (visit_view::pilots(history, None)) " when last watched, at "
@@ -104,22 +104,22 @@ fn groups<'a>(shown: &'a Local) -> impl Renderable {
     let watched = &shown.history.watched;
 
     maud! {
-        div class="border-b border-line font-mono text-xs" {
+        div.border-b.border-line.font-mono.text-xs {
             @for (group, visits) in &several {
                 GroupMembers watched=watched visits=visits {
                     @if let Some(href) = &group.href {
-                        a class="text-ink hover:text-accent" href=(href) { (group.name) }
+                        a.text-ink.hover:text-accent href=(href) { (group.name) }
                     } @else {
-                        span class="text-ink-muted" { (group.name) }
+                        span.text-ink-muted { (group.name) }
                     }
                     @if let Some(militia) = group.militia {
-                        p class="text-ink-muted" { (militia) }
+                        p.text-ink-muted { (militia) }
                     }
                 }
             }
             @if !alone.is_empty() {
                 GroupMembers watched=watched visits=(&alone) {
-                    span class="text-ink-muted" { "one per group" }
+                    span.text-ink-muted { "one per group" }
                 }
             }
         }
@@ -134,18 +134,18 @@ fn group_members<'a, R: Renderable>(
     children: &R,
 ) -> impl Renderable {
     maud! {
-        div class="grid gap-x-4 gap-y-0.5 border-b border-line-soft px-4 py-1.5 last:border-0 \
-                   md:grid-cols-[16rem_1fr]" {
-            div class="flex items-baseline gap-2" {
-                span class="w-6 shrink-0 text-right text-ink-strong" { (visits.len()) }
+        div.grid.gap-x-4 ."gap-y-0.5".border-b.border-line-soft.px-4 ."py-1.5".last:border-0
+            ."md:grid-cols-[16rem_1fr]" {
+            div.flex.items-baseline.gap-2 {
+                span.w-6.shrink-0.text-right.text-ink-strong { (visits.len()) }
                 div { (children) }
             }
-            div class="flex flex-wrap gap-x-4 gap-y-0.5 max-md:pl-8" {
+            div.flex.flex-wrap.gap-x-4 ."gap-y-0.5".max-md:pl-8 {
                 @for visit in visits {
                     // This is the only place that shows the group of a pilot who is alone in it.
                     span title=[visit_view::group(&visit.pilot).map(|group| &group.name)] {
                         PilotName pilot=(&visit.pilot);
-                        span class="text-ink-muted" { " " (visit_view::stay(watched, visit)) }
+                        span.text-ink-muted { " " (visit_view::stay(watched, visit)) }
                     }
                 }
             }

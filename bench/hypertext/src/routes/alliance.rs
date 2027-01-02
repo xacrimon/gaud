@@ -17,8 +17,8 @@ pub fn show(cx: &App, found: &Alliance) -> impl Renderable {
                 name=(&found.name)
                 stats=(&activity.stats)
                 sides=(Sides::Both) {
-                div class="flex items-center gap-2" {
-                    span class="font-mono text-ink-muted" { "[" (found.ticker) "]" }
+                div.flex.items-center.gap-2 {
+                    span.font-mono.text-ink-muted { "[" (found.ticker) "]" }
                     @if found.closed { GoneTag how="closed"; }
                 }
                 Facts {

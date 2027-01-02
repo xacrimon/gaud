@@ -51,7 +51,7 @@ fn row<'a>(shown: &'a Grid, visit: &'a Visit) -> Row<'a, impl ToHtml> {
     let ship = visit.ship.as_ref();
     let about = html_lazy! {
         @if let Some(ship) = ship {
-            span class="text-ink" { (ship.name) }
+            span.text-ink { (ship.name) }
         }
         @if ship.is_some() && group.is_some() { ", " }
         @if let Some(group) = group { (group.name) }
@@ -108,7 +108,7 @@ fn watched(shown: &Grid, live: &Live) -> impl ToHtml {
         @if let Some(docked) = live.docked {
             (Number(docked)) " docked, "
         }
-        span class="text-kill" { "watched" }
+        span.text-kill { "watched" }
         " by " (shown.watch.character_name) " since " (Timestamp(live.since))
     };
     visit_view::panel(heading, note, Some(history), listed(shown, nobody))
@@ -117,7 +117,7 @@ fn watched(shown: &Grid, live: &Live) -> impl ToHtml {
 fn unwatched(shown: &Grid) -> impl ToHtml {
     let history = &shown.history;
     let note = html_lazy! {
-        span class="text-loss" { "not watched right now" }
+        span.text-loss { "not watched right now" }
         ", by " (shown.watch.character_name)
         @if let Some(problem) = &shown.problem {
             ": " (problem)

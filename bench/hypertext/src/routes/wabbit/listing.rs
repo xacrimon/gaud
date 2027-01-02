@@ -37,7 +37,7 @@ pub fn posting<'a, P: Renderable<AttributeValue>, R: Renderable>(
 pub fn failure<'a>(why: &'a str) -> impl Renderable {
     maud! {
         template data-failure {
-            p class="px-4 py-3 font-mono text-xs text-loss" { (why) }
+            p.px-4.py-3.font-mono.text-xs.text-loss { (why) }
         }
     }
 }
@@ -47,10 +47,9 @@ pub fn failure<'a>(why: &'a str) -> impl Renderable {
 #[maud(
     Posting post=(self.post) target=(self.target) class=(Some(ADDING)) problems=(self.problems) reset=true {
         Failure why=(self.on_failure);
-        label class=(LABEL) for={ (self.target) "-" (self.name) } { (self.title) }
-        div class="flex max-w-md gap-1.5" {
-            input class=(FIELD)
-                id={ (self.target) "-" (self.name) }
+        label.(LABEL) for={ (self.target) "-" (self.name) } { (self.title) }
+        div.flex.max-w-md."gap-1.5" {
+            input #{ (self.target) "-" (self.name) }.(FIELD)
                 type="text"
                 name=(self.name)
                 placeholder=(self.placeholder)
@@ -58,7 +57,7 @@ pub fn failure<'a>(why: &'a str) -> impl Renderable {
                 pattern=r".*\S.*"
                 autocomplete="off"
                 required;
-            button class=(SUBMIT) type="submit" { (self.submit) }
+            button.(SUBMIT) type="submit" { (self.submit) }
         }
     }
 )]
@@ -81,7 +80,7 @@ pub struct AddForm<'a> {
 pub fn problem<'a>(why: Option<&'a str>) -> impl Renderable {
     maud! {
         @if let Some(why) = why {
-            p class="border-b border-line px-4 py-3 font-mono text-xs text-loss" { (why) }
+            p.border-b.border-line.px-4.py-3.font-mono.text-xs.text-loss { (why) }
         }
     }
 }
@@ -89,11 +88,11 @@ pub fn problem<'a>(why: Option<&'a str>) -> impl Renderable {
 #[component]
 pub fn table<'a, R: Renderable>(headings: &'a [&'a str], children: &R) -> impl Renderable {
     maud! {
-        table class="w-full" {
+        table.w-full {
             thead {
-                tr class="border-b border-line" {
+                tr.border-b.border-line {
                     @for heading in headings {
-                        th class={ "px-4 py-1.5 text-left " (LABEL) } { (heading) }
+                        th.px-4 ."py-1.5".text-left.(LABEL) { (heading) }
                     }
                 }
             }
@@ -106,24 +105,24 @@ pub fn table<'a, R: Renderable>(headings: &'a [&'a str], children: &R) -> impl R
 /// possibly a `Last` one.
 #[component]
 pub fn row<R: Renderable>(children: &R) -> impl Renderable {
-    maud! { tr class="border-b border-line-soft" { (children) } }
+    maud! { tr.border-b.border-line-soft { (children) } }
 }
 
 /// Renders the first cell of a `Row`, which says what the row is about.
 #[component]
 pub fn name<R: Renderable>(children: &R) -> impl Renderable {
-    maud! { td class={ (CELL) " wrap-anywhere text-ink-strong" } { (children) } }
+    maud! { td.(CELL).wrap-anywhere.text-ink-strong { (children) } }
 }
 
 #[component]
 pub fn cell<R: Renderable>(children: &R) -> impl Renderable {
-    maud! { td class={ (CELL) " text-ink-muted" } { (children) } }
+    maud! { td.(CELL).text-ink-muted { (children) } }
 }
 
 /// Renders the cell at the end of a `Row` that its `Action` is in.
 #[component]
 pub fn last<R: Renderable>(children: &R) -> impl Renderable {
-    maud! { td class="px-4 py-1.5 text-right" { (children) } }
+    maud! { td.px-4 ."py-1.5".text-right { (children) } }
 }
 
 /// Renders a button that posts and replaces `target` with the response.
@@ -137,7 +136,8 @@ pub fn action<'a, P: Renderable<AttributeValue>, C: Renderable<AttributeValue>>(
     confirm: &Option<C>,
 ) -> impl Renderable {
     maud! {
-        button."font-mono text-xs text-ink-muted"."hover:text-accent"[confirm.is_none()]."hover:text-loss"[confirm.is_some()]
+        button.font-mono.text-xs.text-ink-muted.hover:text-accent[confirm.is_none()]
+            .hover:text-loss[confirm.is_some()]
             type="button"
             hx-post=(post)
             hx-target={ "#" (target) }

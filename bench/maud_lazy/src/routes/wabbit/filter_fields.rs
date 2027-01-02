@@ -70,8 +70,7 @@ fn text_area(field: Field, value: &str, placeholder: &str) -> impl ToHtml {
     html_lazy! {
         @let field = &field;
         (field.render(true, html_lazy! {
-            textarea class={ (FIELD) " h-auto flex-none resize-y py-1.5" }
-                id=(field.id)
+            textarea.(FIELD).h-auto.flex-none.resize-y."py-1.5" #(field.id)
                 name=(field.name)
                 rows="1"
                 placeholder=(placeholder)
@@ -85,15 +84,15 @@ fn text_area(field: Field, value: &str, placeholder: &str) -> impl ToHtml {
 /// Renders a checkbox for each kind of event. If none are checked, all kinds match.
 fn kinds(typed: &Typed, sources: &[Source]) -> impl ToHtml {
     html_lazy! {
-        div class="flex flex-col gap-1.5" {
+        div.flex.flex-col."gap-1.5" {
             @for source in Source::EVERY.into_iter().filter(|source| sources.contains(source)) {
-                div class="flex flex-wrap items-baseline gap-x-4 gap-y-1" {
-                    span class={ (LABEL) " w-16" } {
+                div.flex.flex-wrap.items-baseline.gap-x-4.gap-y-1 {
+                    span.(LABEL).w-16 {
                         @if sources.len() > 1 { (source.place()) } @else { "what" }
                     }
                     @for kind in Kind::EVERY.into_iter().filter(|kind| kind.source() == source) {
-                        label class="flex items-center gap-1.5 font-mono text-xs text-ink" {
-                            input class="accent-accent"
+                        label.flex.items-center."gap-1.5".font-mono.text-xs.text-ink {
+                            input.accent-accent
                                 type="checkbox"
                                 name="kinds"
                                 value=(kind.value())
@@ -109,7 +108,7 @@ fn kinds(typed: &Typed, sources: &[Source]) -> impl ToHtml {
 
 pub fn row(fields: impl ToHtml) -> impl ToHtml {
     html_lazy! {
-        div class="flex flex-wrap gap-3" { (fields) }
+        div.flex.flex-wrap.gap-3 { (fields) }
     }
 }
 
@@ -137,18 +136,12 @@ impl<'a> Field<'a> {
     ///
     /// If `grows` is set, it takes up the space that is left in its row.
     pub fn render(&self, grows: bool, control: impl ToHtml) -> impl ToHtml {
-        let class = if grows {
-            "flex min-w-48 flex-1 flex-col gap-1"
-        } else {
-            "flex flex-col gap-1"
-        };
-
         html_lazy! {
-            div class=(class) {
-                label class=(LABEL) for=(self.id) { (self.title) }
+            div.flex.flex-col.gap-1.min-w-48[grows].flex-1[grows] {
+                label.(LABEL) for=(self.id) { (self.title) }
                 (control)
                 @if let Some(mistake) = self.mistake {
-                    p class="font-mono text-xs text-loss" { (mistake) }
+                    p.font-mono.text-xs.text-loss { (mistake) }
                 }
             }
         }

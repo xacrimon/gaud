@@ -41,7 +41,7 @@ fn render(cx: &App, shown: &Shown) -> Html {
         }
         @up(shown)
         @head(shown)
-        form class="flex flex-col gap-3 border-b border-line px-4 py-3" action=(addresses::SITES) {
+        form.flex.flex-col.gap-3.border-b.border-line.px-4.py-3 action=(addresses::SITES) {
             @filter_fields::render(&asked.typed, &asked.mistakes, &[Source::Sites], true, "sites")
             @paging::period_row(&asked.scrolled.period, &|since, until| {
                 asked.link(addresses::SITES, &[("from", since), ("until", until)])
@@ -74,7 +74,7 @@ fn news(cx: &App, shown: &Shown) -> Html {
 #[component]
 fn characters(cx: &App, ours: &Ours, problem: Option<&str>) -> Html {
     html!(cx,
-        div id=(CHARACTERS) {
+        div #(CHARACTERS) {
             @listing::problem(problem)
             @components::section_head("our characters") {
                 @components::note { "each sees who is in its system" }
@@ -91,26 +91,24 @@ fn characters(cx: &App, ours: &Ours, problem: Option<&str>) -> Html {
 #[component]
 fn send(cx: &App, idle: &[Named]) -> Html {
     html!(cx,
-        @listing::posting(
+        @listing::posting[..listing::ADDING](
             text!((addresses::SITES) "/travel"),
             CHARACTERS,
-            Some(listing::ADDING),
             &[422],
             false,
         ) {
             @listing::failure("Could not send that character.")
-            label class=<LABEL> for="traveller" { "send to pochven" }
-            div class="flex max-w-2xl flex-wrap gap-1.5" {
-                select class="h-[30px] border border-line-strong bg-bg px-2 font-mono text-xs"
-                    id="traveller"
+            label.<LABEL> for="traveller" { "send to pochven" }
+            div.flex.max-w-2xl.flex-wrap.gap-1.5 {
+                select."h-[30px]".border.border-line-strong.bg-bg.px-2.font-mono.text-xs #traveller
                     name="character_id" {
                     @for character in idle {
                         option value=(character.id) { (character.name) }
                     }
                 }
-                button class=<SUBMIT> type="submit" { "send" }
+                button.<SUBMIT> type="submit" { "send" }
             }
-            p class="font-mono text-xs text-ink-muted" {
+            p.font-mono.text-xs.text-ink-muted {
                 "The character docks in an NPC station, in a system where none of the others are if \
                  possible. From outside Pochven it first flies to Jita and buys a filament with its \
                  own ISK, for which it claims the daily goal for gate jumps if needed. It leaves any \
@@ -123,7 +121,7 @@ fn send(cx: &App, idle: &[Named]) -> Html {
 #[component]
 fn present(cx: &App, ours: &Ours) -> Html {
     html!(cx,
-        div id=(PRESENT) {
+        div #(PRESENT) {
             @if ours.present.is_empty() {
                 @components::empty("None are in Pochven or on their way there.")
             } @else {
@@ -167,20 +165,26 @@ fn stop(cx: &App, one: &Present) -> Html {
 fn whereabouts(cx: &App, one: &Present) -> Html {
     html!(cx,
         @match &one.location {
-            None => span class="text-loss" { "not online, goes on once it is" },
+            None => span.text-loss { "not online, goes on once it is" },
             Some(location) => {
                 (place(location))
-                @if !one.has_order {
-                } @else if let Some(why) = &one.why_stuck {
-                    ", "
-                    span class="text-loss" { (why) }
-                } @else if let Some(heading) = &one.heading {
-                    @if heading.to_jita && heading.left == 0 {
-                        ", getting a filament"
-                    } @else {
-                        ", on its way to " (heading.end) ", " (fmt::counted(heading.left, "jump")) " left"
-                    }
-                }
+                @if one.has_order { @progress(one) }
+            }
+        }
+    )
+}
+
+#[component]
+fn progress(cx: &App, one: &Present) -> Html {
+    html!(cx,
+        @if let Some(why) = &one.why_stuck {
+            ", "
+            span.text-loss { (why) }
+        } @else if let Some(heading) = &one.heading {
+            @if heading.to_jita && heading.left == 0 {
+                ", getting a filament"
+            } @else {
+                ", on its way to " (heading.end) ", " (fmt::counted(heading.left, "jump")) " left"
             }
         }
     )
@@ -189,14 +193,14 @@ fn whereabouts(cx: &App, one: &Present) -> Html {
 #[component]
 fn up(cx: &App, shown: &Shown) -> Html {
     let Some(up) = &shown.up else {
-        return html!(cx, div id=(UP) {});
+        return html!(cx, div #(UP) {});
     };
 
     let mut ordered: Vec<&Up> = up.iter().collect();
     ordered.sort_by_key(|one| (&one.system.name, &one.site));
 
     html!(cx,
-        div id=(UP) {
+        div #(UP) {
             @components::section_head(&format!("sites: {} up", up.len())) {
                 @components::note { @checked(shown) }
             }
@@ -223,11 +227,11 @@ fn checked(cx: &App, shown: &Shown) -> Html {
     html!(cx,
         @match shown.heard.filter(|_| shown.is_watched) {
             Some(heard) => {
-                span class="text-kill" { "watched" }
+                span.text-kill { "watched" }
                 ", last checked " (fmt::duration(cx.now - heard)) " ago"
             }
             None => {
-                span class="text-loss" { "not watched" }
+                span.text-loss { "not watched" }
                 @if let Some(heard) = shown.heard {
                     " since " (fmt::timestamp(heard))
                 }
@@ -260,7 +264,7 @@ fn up_row(cx: &App, one: &Up, shown: &Shown) -> Html {
 #[component]
 fn head(cx: &App, shown: &Shown) -> Html {
     html!(cx,
-        div id=(HEAD) {
+        div #(HEAD) {
             @components::section_head("history") {
                 @components::note { "newest first, times can be some minutes late" }
                 @components::actions(pager(cx, shown).as_ref())
@@ -293,7 +297,7 @@ fn changes(cx: &App, shown: &Shown) -> Html {
     };
 
     html!(cx,
-        div id=(CHANGES) {
+        div #(CHANGES) {
             @if shown.changes.is_empty() {
                 @components::empty(nothing)
             } @else {
@@ -311,15 +315,17 @@ fn changes(cx: &App, shown: &Shown) -> Html {
 #[component]
 fn change_row(cx: &App, change: &SiteChange, shown: &Shown) -> Html {
     html!(cx,
-        tr class="border-b border-line-soft" {
+        @listing::row {
             @listing::cell[."md:whitespace-nowrap"] { (fmt::timestamp(change.at)) }
-            td class={ <CELL> " md:whitespace-nowrap" } { @system(&change.system, &shown.asked) }
+            td.<CELL>."md:whitespace-nowrap" { @system(&change.system, &shown.asked) }
             // `w-full` makes this cell take the remaining width.
-            td class={ <CELL> " w-full text-ink-muted" } {
+            td.<CELL>.w-full.text-ink-muted {
                 @site(&change.site)
                 " "
-                span class=(if change.appeared { "text-kill" } else { "text-loss" }) {
-                    (if change.appeared { "appeared" } else { "gone" })
+                @if change.appeared {
+                    span.text-kill { "appeared" }
+                } @else {
+                    span.text-loss { "gone" }
                 }
                 " "
                 @if !change.seen { (UNSEEN) }
@@ -339,7 +345,7 @@ fn change_row(cx: &App, change: &SiteChange, shown: &Shown) -> Html {
 
 #[component]
 fn site(cx: &App, name: &str) -> Html {
-    html!(cx, span class="text-ink-strong" { (name) })
+    html!(cx, span.text-ink-strong { (name) })
 }
 
 /// Renders a system that links to the same page for just that system.
