@@ -261,7 +261,7 @@ fn editor(
             @count_fields::render(count, mistakes, id)
             div class="flex items-center gap-3" {
                 button class=<SUBMIT> type="submit" { (submit) }
-                p."font-mono text-xs"."text-loss"[problem.is_some()]."text-ink-muted"[problem.is_none()] {
+                p."font-mono text-xs".@if problem.is_some() { "text-loss" } @else { "text-ink-muted" } {
                     (problem.unwrap_or("Fields that are left empty match anything."))
                 }
             }
@@ -356,7 +356,7 @@ fn discord(
 fn destination(cx: &App, one: &Destination, path: &str, may_detach: bool) -> Html {
     html!(cx,
         @listing::row {
-            @listing::name { (one.name) (ruleset_list::refused(cx, one.refused.as_deref())) }
+            @listing::name { (one.name) @ruleset_list::refused(one.refused.as_deref()) }
             @listing::cell { (one.owner) }
             @listing::cell { (one.mention.as_deref().unwrap_or("nobody")) }
             @if may_detach {

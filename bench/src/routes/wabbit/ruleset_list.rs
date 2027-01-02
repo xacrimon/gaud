@@ -146,7 +146,8 @@ fn webhooks_listed(cx: &App, own: &[Webhook], problem: Option<&str>) -> Html {
 }
 
 /// Renders a note for a webhook that Discord refused, or `None` if it still works.
-pub fn refused<'a>(cx: &'a App, why: Option<&'a str>) -> Option<Html<'a>> {
+#[component]
+pub fn refused(cx: &App, why: Option<&str>) -> Option<Html> {
     let why = why?;
     Some(html!(cx,
         span class="block text-loss" { "no longer used: " (why) ". Remove it and add it again." }
@@ -157,7 +158,7 @@ pub fn refused<'a>(cx: &'a App, why: Option<&'a str>) -> Option<Html<'a>> {
 fn webhook_row(cx: &App, one: &Webhook) -> Html {
     html!(cx,
         @listing::row {
-            @listing::name { (one.name) (refused(cx, one.refused.as_deref())) }
+            @listing::name { (one.name) @refused(one.refused.as_deref()) }
             @listing::cell { (fmt::timestamp(one.added_at)) }
             @listing::last {
                 @listing::action(

@@ -54,5 +54,5 @@ pub fn post_killmail<'a>(cx: &'a App, killmail_id: &'a u64) -> Html<'a> {
 
 #[component]
 fn notice(cx: &App, ok: bool, message: &str) -> Html {
-    html!(cx, p."font-mono text-xs".text-kill[ok].text-loss[!ok] { (message) })
+    html!(cx, p."font-mono text-xs".@if ok { "text-kill" } @else { "text-loss" } { (message) })
 }

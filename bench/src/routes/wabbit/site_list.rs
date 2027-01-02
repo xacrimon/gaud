@@ -269,7 +269,8 @@ fn head(cx: &App, shown: &Shown) -> Html {
     )
 }
 
-fn pager<'a>(cx: &'a App, shown: &'a Shown) -> Option<Html<'a>> {
+#[component]
+fn pager(cx: &App, shown: &Shown) -> Option<Html> {
     let asked = &shown.asked;
     paging::scroller(
         cx,
@@ -311,7 +312,7 @@ fn changes(cx: &App, shown: &Shown) -> Html {
 fn change_row(cx: &App, change: &SiteChange, shown: &Shown) -> Html {
     html!(cx,
         tr class="border-b border-line-soft" {
-            td class={ <CELL> " text-ink-muted md:whitespace-nowrap" } { (fmt::timestamp(change.at)) }
+            @listing::cell[."md:whitespace-nowrap"] { (fmt::timestamp(change.at)) }
             td class={ <CELL> " md:whitespace-nowrap" } { @system(&change.system, &shown.asked) }
             // `w-full` makes this cell take the remaining width.
             td class={ <CELL> " w-full text-ink-muted" } {

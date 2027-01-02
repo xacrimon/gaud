@@ -96,12 +96,13 @@ fn link(cx: &App, system: &System) -> Html {
 ///
 /// `count` is `None` if the system isn't being watched right now. Then this is when it was
 /// last watched, or `None` if it never was.
-pub fn on_map<'a>(
-    cx: &'a App,
+#[component]
+pub fn on_map(
+    cx: &App,
     system_id: u64,
     count: Option<u64>,
     last_watched: Option<i64>,
-) -> Option<Html<'a>> {
+) -> Option<Html> {
     if count.is_none() && last_watched.is_none() {
         return None;
     }

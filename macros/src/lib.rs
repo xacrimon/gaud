@@ -31,6 +31,14 @@ pub fn text(input: TokenStream) -> TokenStream {
 }
 
 #[proc_macro]
+pub fn attrs(input: TokenStream) -> TokenStream {
+    let attrs = ast::Attributes::parse_all(Input::new(input)).map(|attrs| generate::attrs(&attrs));
+    or_error(attrs, |code| {
+        code.src(Span::call_site(), "::gaud::Attrs::NONE")
+    })
+}
+
+#[proc_macro]
 pub fn escaped(input: TokenStream) -> TokenStream {
     let text = ast::TextTemplate::parse(Input::new(input));
     or_error(text.and_then(|text| generate::escaped(&text)), |code| {

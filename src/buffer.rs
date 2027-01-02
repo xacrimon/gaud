@@ -119,6 +119,25 @@ impl Buffer {
         &self.out
     }
 
+    /// Starts a `class` attribute whose classes each come with a space in
+    /// front, and returns where they start.
+    pub(crate) fn open_class(&mut self) -> usize {
+        self.out.push_str(" class=");
+        self.out.len()
+    }
+
+    /// Ends the attribute that [`open_class`](Buffer::open_class) started at
+    /// `start`, or takes it back if no class was written.
+    pub(crate) fn close_class(&mut self, start: usize) {
+        if self.out.len() == start {
+            return self.out.truncate(start - " class=".len());
+        }
+        // The space of the first class is where the quote goes.
+        debug_assert_eq!(self.out.as_bytes()[start], b' ');
+        self.out.replace_range(start..=start, "\"");
+        self.out.push('"');
+    }
+
     /// Returns how many bytes can be appended before `out` has to grow.
     #[inline(always)]
     fn room(&self) -> usize {

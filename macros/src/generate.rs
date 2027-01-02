@@ -156,6 +156,94 @@ pub fn text(template: &TextTemplate) -> Code {
     code
 }
 
+/// Returns an expression for the `Attrs` of an `attrs!`.
+pub fn attrs(attributes: &Attributes) -> Code {
+    let mut code = Code::default();
+    attrs_expr(&mut code, attributes);
+    code
+}
+
+/// Adds an expression for an `Attrs` of `attributes`.
+///
+/// It's a reference to a closure, which lives as long as the `let` it's
+/// bound with or the call it's an argument of. The closure writes the classes
+/// or everything else, as an element puts those in two places.
+///
+/// What's spread into it is evaluated once, when it's made, and kept next to
+/// the closure. The closure would otherwise evaluate it for each of the two.
+fn attrs_expr(code: &mut Code, attributes: &Attributes) {
+    let at = Span::call_site();
+    let is_empty = attributes.classes.is_empty() && attributes.id.is_none();
+    if let ([Item::Spread(expr)], true) = (&*attributes.list, is_empty) {
+        // This is the set that's spread, which is still `NONE` if it was.
+        return code.parens(at, |code| code.copy(expr));
+    }
+
+    let mut spreads = Vec::new();
+    let (mut classes, mut rest) = (Generator::default(), Generator::default());
+    for class in &attributes.classes {
+        classes.conditional(class.toggle.as_ref(), |g| {
+            g.html(" ");
+            g.value(&class.value);
+        });
+    }
+    if let Some(id) = &attributes.id {
+        rest.html(" id=\"");
+        rest.value(id);
+        rest.html("\"");
+    }
+    for item in &attributes.list {
+        match item {
+            Item::Spread(expr) => {
+                for (generator, part) in [(&mut classes, "classes"), (&mut rest, "rest")] {
+                    generator.flush();
+                    let spread = spreads.len();
+                    generator.src("__gaud_spreads");
+                    generator.code.group(Delimiter::Bracket, at, |code| {
+                        code.push(Literal::usize_unsuffixed(spread));
+                    });
+                    generator.src(&format!(".__gaud_{part}(__gaud_buf);"));
+                }
+                spreads.push(expr);
+            }
+            Item::Attribute(attribute) if attribute.name == "class" => classes.class(attribute),
+            Item::Attribute(attribute) => rest.attribute(attribute, 0),
+        }
+    }
+
+    let (classes, rest) = (classes.finish(), rest.finish());
+    if classes.is_empty() && rest.is_empty() {
+        return code.src(at, "::gaud::Attrs::NONE");
+    }
+    code.src(at, "::gaud::Attrs");
+    code.braces(at, |code| {
+        code.src(at, "__gaud_write: ::core::option::Option::Some");
+        code.parens(at, |code| {
+            code.src(at, "&::gaud::__private::Set");
+            code.parens(at, |code| {
+                code.group(Delimiter::Bracket, at, |code| {
+                    for expr in spreads {
+                        code.parens(at, |code| code.copy(expr));
+                        code.src(at, ",");
+                    }
+                });
+                code.src(
+                    at,
+                    ", |__gaud_buf: &mut ::gaud::Buffer, __gaud_classes: bool, \
+                     __gaud_spreads: &[::gaud::Attrs]|",
+                );
+                code.braces(at, |code| {
+                    imports(code, &[]);
+                    code.src(at, "if __gaud_classes");
+                    code.braces(at, |code| code.extend(classes));
+                    code.src(at, "else");
+                    code.braces(at, |code| code.extend(rest));
+                });
+            });
+        });
+    });
+}
+
 /// Returns the elements of a list that has the same text as `nodes`, which is
 /// a lot less code than a closure.
 ///
@@ -726,6 +814,7 @@ impl<'a> Generator<'a> {
         match value {
             Value::Static(text) => self.text(text),
             Value::Const(path) => self.constant(path),
+            Value::Choice(choice) => self.node(choice, Context::Attribute),
             Value::Dynamic(expr) => {
                 let tokens: Tokens = expr.stream().into_iter().collect();
                 self.splice(expr, Context::Attribute, Pass::of(&tokens));
@@ -742,7 +831,12 @@ impl<'a> Generator<'a> {
     fn call(&mut self, call: &Call) {
         self.flush();
         let (span, at) = (call.span, Span::call_site());
-        let mut what = "component";
+        // A call with attributes goes to functions of its own, which only a
+        // component that takes an `Attrs` has.
+        let (mut what, with_block) = match call.attributes {
+            Some(_) => ("attrs_component", "attrs_takes_a_block"),
+            None => ("component", "takes_a_block"),
+        };
         let mut last = Code::default();
         if let Some(children) = &call.children {
             let mut block = self.nested();
@@ -754,7 +848,7 @@ impl<'a> Generator<'a> {
                     static_expr(code, &block.tail);
                 });
             } else {
-                what = "takes_a_block";
+                what = with_block;
                 last.src(at, "|__gaud_buf|");
                 last.braces(at, |code| code.extend(block.finish()));
             }
@@ -764,6 +858,10 @@ impl<'a> Generator<'a> {
         self.code.push(hidden(what, &call.name));
         self.code.parens(span, |code| {
             code.src(at, "__gaud_hand(__gaud_cx),");
+            if let Some(attributes) = &call.attributes {
+                attrs_expr(code, attributes);
+                code.src(at, ",");
+            }
             code.copy(&call.args);
             code.extend(last);
             code.src(at, "__gaud_buf");
@@ -772,34 +870,46 @@ impl<'a> Generator<'a> {
     }
 
     fn element(&mut self, element: &Element) {
-        let name = &element.name;
-        self.html("<");
-        self.html(name);
+        let (name, attributes) = (&element.name, &element.attributes);
 
-        if !element.classes.is_empty() {
-            self.html(" class=\"");
-            for (i, class) in element.classes.iter().enumerate() {
-                self.conditional(class.toggle.as_ref(), |g| {
-                    if i > 0 {
-                        g.html(" ");
-                    }
-                    g.value(&class.value);
-                });
+        // Each `..attrs` is looked at twice, for its classes and for the
+        // rest, so its expression is evaluated up front.
+        let mut spreads = 0;
+        for expr in attributes.spreads() {
+            self.flush();
+            self.src(&format!("let __gaud_spread{spreads}: ::gaud::Attrs ="));
+            // These parentheses are ours, so that the compiler doesn't call
+            // the ones the user wrote unnecessary.
+            self.code.parens(Span::call_site(), |code| code.copy(expr));
+            self.src(";");
+            spreads += 1;
+        }
+
+        // Most calls of a component hand it no attributes. A tag with
+        // nothing else dynamic in it is then written in one piece, the way
+        // it would be without the `..attrs`. One with splices of its own
+        // would have those compiled twice, which isn't worth it.
+        let plain = (spreads > 0).then(|| {
+            let mut plain = self.nested();
+            plain.open(element, 0);
+            plain
+        });
+        match plain {
+            Some(plain) if plain.code.is_empty() => {
+                self.src("if");
+                for i in 0..spreads {
+                    let and = if i > 0 { "&&" } else { "" };
+                    self.src(&format!("{and} __gaud_spread{i}.__gaud_is_none()"));
+                }
+                self.braces(plain);
+                self.src("else");
+                let mut spread = self.nested();
+                spread.open(element, spreads);
+                self.braces(spread);
             }
-            self.html("\"");
+            _ => self.open(element, spreads),
         }
 
-        if let Some(id) = &element.id {
-            self.html(" id=\"");
-            self.value(id);
-            self.html("\"");
-        }
-
-        for attribute in &element.attributes {
-            self.attribute(attribute);
-        }
-
-        self.html(">");
         if let Some(children) = &element.children {
             self.scoped(children, Context::Node);
             self.html("</");
@@ -808,7 +918,115 @@ impl<'a> Generator<'a> {
         }
     }
 
-    fn attribute(&mut self, attribute: &Attribute) {
+    /// Generates the start tag of `element`, with the first
+    /// `spreads` of its `..attrs` and as if it didn't have the others.
+    fn open(&mut self, element: &Element, spreads: usize) {
+        let (name, attributes) = (&element.name, &element.attributes);
+        let at = Span::call_site();
+        self.html("<");
+        self.html(name);
+
+        let has_class = attributes.named().any(|a| a.name == "class");
+        if !attributes.classes.is_empty() {
+            self.html(" class=\"");
+            for (i, class) in attributes.classes.iter().enumerate() {
+                self.conditional(class.toggle.as_ref(), |g| {
+                    if i > 0 {
+                        g.html(" ");
+                    }
+                    g.value(&class.value);
+                });
+            }
+            self.spread_classes(spreads);
+            self.html("\"");
+        } else if spreads > 0 && !has_class {
+            // Whether there's a `class` at all is up to what's spread.
+            self.flush();
+            self.src("::gaud::__private::spread_class");
+            self.code.parens(at, |code| {
+                code.src(at, "__gaud_buf, &");
+                code.group(Delimiter::Bracket, at, |code| {
+                    for i in 0..spreads {
+                        code.src(at, &format!("__gaud_spread{i},"));
+                    }
+                });
+            });
+            self.src(";");
+        }
+
+        if let Some(id) = &attributes.id {
+            self.html(" id=\"");
+            self.value(id);
+            self.html("\"");
+        }
+
+        let mut spread = 0;
+        for item in &attributes.list {
+            match item {
+                Item::Spread(_) if spread < spreads => {
+                    self.flush();
+                    self.src(&format!("__gaud_spread{spread}.__gaud_rest(__gaud_buf);"));
+                    spread += 1;
+                }
+                Item::Spread(_) => {}
+                Item::Attribute(attribute) if attribute.name == "class" => {
+                    self.attribute(attribute, spreads);
+                }
+                Item::Attribute(attribute) => self.attribute(attribute, 0),
+            }
+        }
+        self.html(">");
+    }
+
+    /// Adds the classes of the first `spreads` of the `..attrs` of an element,
+    /// to the ones it has itself.
+    fn spread_classes(&mut self, spreads: usize) {
+        for i in 0..spreads {
+            self.flush();
+            self.src(&format!("__gaud_spread{i}.__gaud_classes(__gaud_buf);"));
+        }
+    }
+
+    /// Generates the value of a `class` attribute as one more class of an
+    /// `Attrs`, which has a space in front of it like all of them do.
+    fn class(&mut self, attribute: &Attribute) {
+        if let AttributeKind::Optional(option) = &attribute.kind {
+            return self.optional(option, " ", "");
+        }
+        self.conditional(attribute.toggle(), |g| {
+            g.html(" ");
+            g.content(attribute);
+        });
+    }
+
+    /// Generates what's between the quotes of an attribute with a value.
+    fn content(&mut self, attribute: &Attribute) {
+        match &attribute.kind {
+            AttributeKind::Value(value, _) => self.value(value),
+            AttributeKind::Concat(parts, _) => self.scoped(parts, Context::Attribute),
+            AttributeKind::Empty | AttributeKind::Toggle(_) | AttributeKind::Optional(_) => {}
+        }
+    }
+
+    /// Generates the value of an `Option` with `open` and `close` around it,
+    /// or nothing for a `None`.
+    fn optional(&mut self, option: &Group, open: &str, close: &str) {
+        let mut inner = self.nested();
+        inner.html(open);
+        let mut value = Code::default();
+        value.src(Span::call_site(), "&__gaud_value");
+        let value = Group::new(Delimiter::Parenthesis, value.stream());
+        inner.render(option.span(), Context::Attribute, value);
+        inner.html(close);
+        self.flush();
+        self.src("if let ::core::option::Option::Some(__gaud_value) =");
+        self.parenthesized(option);
+        self.braces(inner);
+    }
+
+    /// Generates an attribute. A `class` gets the classes of the first
+    /// `spreads` of the element's `..attrs` added to it.
+    fn attribute(&mut self, attribute: &Attribute, spreads: usize) {
         let mut open = String::from(" ");
         open.push_str(&attribute.name);
 
@@ -819,27 +1037,27 @@ impl<'a> Generator<'a> {
             }
             _ => open.push_str("=\""),
         }
-        if let AttributeKind::Optional(option) = &attribute.kind {
-            let mut inner = self.nested();
-            inner.html(&open);
-            let mut value = Code::default();
-            value.src(Span::call_site(), "&__gaud_value");
-            let value = Group::new(Delimiter::Parenthesis, value.stream());
-            inner.render(option.span(), Context::Attribute, value);
-            inner.html("\"");
+        let is_optional = matches!(attribute.kind, AttributeKind::Optional(_));
+        if spreads > 0 && (is_optional || attribute.toggle().is_some()) {
+            // Whether there's a `class` is up to both this one and what's
+            // spread, so it's taken back if neither had a class.
             self.flush();
-            self.src("if let ::core::option::Option::Some(__gaud_value) =");
-            self.parenthesized(option);
-            self.braces(inner);
+            self.src("let __gaud_class = ::gaud::__private::open_class(__gaud_buf);");
+            self.class(attribute);
+            self.spread_classes(spreads);
+            self.flush();
+            self.src("::gaud::__private::close_class(__gaud_buf, __gaud_class);");
             return;
         }
-        self.html(&open);
-        match &attribute.kind {
-            AttributeKind::Value(value) => self.value(value),
-            AttributeKind::Concat(parts) => self.scoped(parts, Context::Attribute),
-            _ => {}
+        if let AttributeKind::Optional(option) = &attribute.kind {
+            return self.optional(option, &open, "\"");
         }
-        self.html("\"");
+        self.conditional(attribute.toggle(), |g| {
+            g.html(&open);
+            g.content(attribute);
+            g.spread_classes(spreads);
+            g.html("\"");
+        });
     }
 
     /// Runs `f` to generate code that only runs if `condition` holds, or

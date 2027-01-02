@@ -79,7 +79,7 @@ fn field(
                 placeholder=(placeholder)
                 maxlength=(MAX_TYPED)
                 spellcheck="false"
-                aria-invalid=[mistake.map(|_| "true")] { (value) }
+                aria-invalid="true"[mistake.is_some()] { (value) }
         }
     )
 }

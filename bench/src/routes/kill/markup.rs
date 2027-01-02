@@ -209,14 +209,14 @@ fn item_group(cx: &App, items: &[&Item]) -> Html {
 #[component]
 fn item_row(cx: &App, item: &Item) -> Html {
     html!(cx,
-        div.<ITEM_GRID>."border-b border-line-soft"."h-[30px]"[item.loaded]."h-[38px]"[!item.loaded] {
+        div.<ITEM_GRID>."border-b border-line-soft".@if item.loaded { "h-[30px]" } @else { "h-[38px]" } {
             div class="flex justify-center" {
                 @components::icon(
                     Icon::art(item.type_id, item.art),
                     if item.loaded { ICON_CHARGE } else { ICON_ITEM },
                 )
             }
-            span.truncate.text-ink[item.loaded].text-ink-strong[!item.loaded] { (item.name) }
+            span.truncate.@if item.loaded { "text-ink" } @else { "text-ink-strong" } { (item.name) }
             // The quantity is hidden if it's 1, or 0, which is what loaded charges have.
             span class="text-right font-mono text-xs" {
                 @if item.quantity > 1 { "x" (fmt::number(item.quantity)) }

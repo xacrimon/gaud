@@ -63,11 +63,11 @@ pub fn entity_section(cx: &App, entity: KillEntity, id: u64, show: Show, feed: &
                     @if sided {
                         div class="flex gap-1" {
                             @for choice in Show::EVERY {
-                                a.<CHIP>.<CHIP_CHOSEN>[choice == show].<CHIP_CHOICE>[choice != show]
+                                a.<CHIP>.@if choice == show { <CHIP_CHOSEN> } @else { <CHIP_CHOICE> }
                                     href=(links.page(1, choice))
                                     hx-get=(links.part(1, choice))
                                     hx-push-url=(links.page(1, choice))
-                                    aria-current=[(choice == show).then_some("true")] { (choice.value()) }
+                                    aria-current="true"[choice == show] { (choice.value()) }
                             }
                         }
                     }
@@ -148,7 +148,8 @@ fn page(cx: &App, around: &Recent, panel: Option<&Html>, feed_section: &Html) ->
 /// Renders links to the first page and the pages around this one, if there is more than one.
 ///
 /// We only know whether there is a next page and not how many there are in total.
-fn pager<'a>(cx: &'a App, feed: &'a Feed, links: Links, show: Show) -> Option<Html<'a>> {
+#[component]
+fn pager(cx: &App, feed: &Feed, links: Links, show: Show) -> Option<Html> {
     let more = feed.more && feed.page < MAX_PAGE;
 
     if feed.page == 1 && !more {
@@ -401,7 +402,7 @@ fn row(cx: &App, entry: &Entry, grid: &str, sides: bool) -> Html {
 fn involved(cx: &App, entry: &Entry) -> Html {
     html!(cx,
         @if let Some(tag) = entry.tag {
-            span.<TAG>.shrink-0.text-kill[tag == Tag::Solo].text-ink-muted[tag != Tag::Solo] {
+            span.<TAG>.shrink-0.@if tag == Tag::Solo { "text-kill" } @else { "text-ink-muted" } {
                 (tag.text())
             }
         } @else if entry.attackers > 1 {

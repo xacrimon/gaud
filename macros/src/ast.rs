@@ -47,14 +47,21 @@ pub struct Block(pub Vec<Node>);
 /// `name.class#id attr="value" { .. }` or `name;`
 pub struct Element {
     pub name: String,
-    pub classes: Vec<Class>,
-    pub id: Option<Value>,
-    pub attributes: Vec<Attribute>,
+    pub attributes: Attributes,
     /// `None` for a void element.
     pub children: Option<Block>,
 }
 
-/// `.name`, `.(expr)` or `.<CONSTANT>`, with a `[toggle]` after it or not
+/// `.class#id attr="value" ..attrs`, which is what an element has after its
+/// name, and what an `attrs!` or the `[ ]` of a component call is made of.
+pub struct Attributes {
+    pub classes: Vec<Class>,
+    pub id: Option<Value>,
+    pub list: Vec<Item>,
+}
+
+/// `.name`, `.(expr)`, `.<CONSTANT>` or `.@if ..`, with a `[toggle]` after it
+/// or not
 pub struct Class {
     pub value: Value,
     pub toggle: Option<Group>,
@@ -66,6 +73,15 @@ pub enum Value {
     Dynamic(Group),
     /// `<CONSTANT>`
     Const(Tokens),
+    /// `@if cond { "a" } @else { "b" }` or `@match`, which picks the text.
+    Choice(Box<Node>),
+}
+
+/// What's in the list of an element's attributes.
+pub enum Item {
+    Attribute(Attribute),
+    /// `..attrs`, which puts in the attributes of an `Attrs`.
+    Spread(Tokens),
 }
 
 pub struct Attribute {
@@ -78,21 +94,50 @@ pub enum AttributeKind {
     Empty,
     /// `name[condition]`
     Toggle(Group),
-    /// `name="value"`, `name=(expr)` or `name=<CONSTANT>`
-    Value(Value),
-    /// `name={ "a" (b) }`
-    Concat(Block),
+    /// `name="value"`, `name=(expr)`, `name=<CONSTANT>` or `name=@if ..`,
+    /// with a `[condition]` after it or not
+    Value(Value, Option<Group>),
+    /// `name={ "a" (b) }`, with a `[condition]` after it or not
+    Concat(Block, Option<Group>),
     /// `name=[option]`
     Optional(Group),
 }
 
-/// `@component(args) { children }`, which renders a `#[component]` in place.
-/// The children are optional, and are passed as one more argument.
+impl Attributes {
+    pub fn named(&self) -> impl Iterator<Item = &Attribute> {
+        self.list.iter().filter_map(|item| match item {
+            Item::Attribute(attribute) => Some(attribute),
+            Item::Spread(_) => None,
+        })
+    }
+
+    pub fn spreads(&self) -> impl Iterator<Item = &Tokens> {
+        self.list.iter().filter_map(|item| match item {
+            Item::Attribute(_) => None,
+            Item::Spread(expr) => Some(expr),
+        })
+    }
+}
+
+impl Attribute {
+    /// Returns the condition of `name="value"[condition]`.
+    pub fn toggle(&self) -> Option<&Group> {
+        match &self.kind {
+            AttributeKind::Value(_, toggle) | AttributeKind::Concat(_, toggle) => toggle.as_ref(),
+            _ => None,
+        }
+    }
+}
+
+/// `@component[attributes](args) { children }`, which renders a `#[component]`
+/// in place. The children are optional, and are passed as one more argument.
 pub struct Call {
     /// What's in front of the name, which is the module that the component is
     /// in or what it's called on, as in `@self.row(..)`.
     pub path: Tokens,
     pub name: Ident,
+    /// What's in the `[ ]`, which the component is handed as an `Attrs`.
+    pub attributes: Option<Attributes>,
     /// The arguments with a `,` after each.
     pub args: Tokens,
     pub children: Option<Block>,
@@ -469,7 +514,13 @@ impl Call {
             }
         };
 
-        // A component that only takes a block can leave the `()` out.
+        let attributes = match input.eat_group(Delimiter::Bracket) {
+            Some(group) => Some(Attributes::parse_all(Input::of(&group))?),
+            None => None,
+        };
+
+        // A component that only takes a block or attributes can leave the
+        // `()` out.
         let has_block = |token: &TokenTree| tokens::is_group(token, Delimiter::Brace);
         let args = match input.eat_group(Delimiter::Parenthesis) {
             Some(group) => {
@@ -479,7 +530,7 @@ impl Call {
                 }
                 args
             }
-            None if input.peek().is_some_and(has_block) => Tokens::new(),
+            None if attributes.is_some() || input.peek().is_some_and(has_block) => Tokens::new(),
             None => {
                 let message = "expected the arguments of a component, like `card(..)`. \
                                Anything else that returns an `Html` is written `(f(..))`";
@@ -494,6 +545,7 @@ impl Call {
         Ok(Call {
             path,
             name,
+            attributes,
             args,
             children,
             span,
@@ -519,67 +571,14 @@ impl Element {
             }
         };
 
-        let mut classes = Vec::new();
-        let mut id = None;
-        let mut attributes = Vec::new();
-        // In `.w-4.-mt-2` the lexer reads `4.` as a float, which leaves the
-        // next class without a `.` in front of it.
-        let mut dot_taken = false;
-
-        let is_set = |attributes: &[Attribute], name: &str| {
-            attributes.iter().any(|attribute| attribute.name == name)
-        };
-        let children = loop {
-            let span = input.span();
-            if dot_taken || input.eat('.') {
-                if is_set(&attributes, "class") {
-                    return Err(Error::new(span, "`class` is already set as an attribute"));
-                }
-                let value;
-                (value, dot_taken) = shorthand(input)?;
-                let toggle = bracketed_expr(input)?;
-                classes.push(Class { value, toggle });
-                continue;
+        let attributes = Attributes::parse(input, false)?;
+        let children = match input.peek() {
+            Some(TokenTree::Group(_)) => Some(block(input, Context::Node)?),
+            Some(_) => {
+                input.next();
+                None
             }
-            match input.peek() {
-                Some(TokenTree::Punct(punct)) if punct.as_char() == '#' => {
-                    input.next();
-                    if is_set(&attributes, "id") {
-                        return Err(Error::new(span, "`id` is already set as an attribute"));
-                    }
-                    let value;
-                    (value, dot_taken) = shorthand(input)?;
-                    if id.replace(value).is_some() {
-                        return Err(Error::new(span, "an element can only have one id"));
-                    }
-                }
-                Some(TokenTree::Punct(punct)) if punct.as_char() == ';' => {
-                    input.next();
-                    break None;
-                }
-                Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Brace => {
-                    break Some(block(input, Context::Node)?);
-                }
-                None => return Err(input.error("expected `{` or `;` to end the element")),
-                Some(_) => {
-                    let attribute = Attribute::parse(input)?;
-                    let name = &attribute.name;
-                    let by_shorthand = match name.as_str() {
-                        "class" => !classes.is_empty(),
-                        "id" => id.is_some(),
-                        _ => false,
-                    };
-                    if by_shorthand {
-                        let message = format!("`{name}` is already set by the shorthand");
-                        return Err(Error::new(span, message));
-                    }
-                    // A browser would drop all but the first of them.
-                    if is_set(&attributes, name) {
-                        return Err(Error::new(span, format!("`{name}` is set twice")));
-                    }
-                    attributes.push(attribute);
-                }
-            }
+            None => return Err(input.error("expected `{` or `;` to end the element")),
         };
 
         match (&children, void) {
@@ -595,13 +594,145 @@ impl Element {
             }
             _ => Ok(Element {
                 name,
-                classes,
-                id,
                 attributes,
                 children,
             }),
         }
     }
+}
+
+impl Attributes {
+    /// Parses the input of an `attrs!` or the `[ ]` of a component call.
+    pub fn parse_all(mut input: Input) -> Result<Self> {
+        let attributes = Attributes::parse(&mut input, true)?;
+        if input.is_empty() {
+            Ok(attributes)
+        } else {
+            Err(input.error("expected an attribute"))
+        }
+    }
+
+    /// Parses attributes up to the `{` or `;` that ends an element, or to the
+    /// end of the input. `alone` is whether they're not those of an element.
+    fn parse(input: &mut Input, alone: bool) -> Result<Self> {
+        let mut classes = Vec::new();
+        let mut id = None;
+        let mut list: Vec<Item> = Vec::new();
+        // In `.w-4.-mt-2` the lexer reads `4.` as a float, which leaves the
+        // next class without a `.` in front of it.
+        let mut dot_taken = false;
+        let mut class_at = input.span();
+
+        let is_set = |list: &[Item], name: &str| {
+            let is_it = |item: &Item| matches!(item, Item::Attribute(a) if a.name == name);
+            list.iter().any(is_it)
+        };
+        loop {
+            let span = input.span();
+            let is_dot = |token: &TokenTree| tokens::is_punct(token, '.');
+            let dots = input
+                .rest()
+                .iter()
+                .take_while(|token| is_dot(token))
+                .count();
+            if dots == 2 && !dot_taken {
+                input.take(dots);
+                dot_taken = false;
+                list.push(Item::Spread(spread(input)?));
+                continue;
+            }
+            if dot_taken || input.eat('.') {
+                if is_set(&list, "class") {
+                    return Err(Error::new(span, "`class` is already set as an attribute"));
+                }
+                let value;
+                (value, dot_taken) = shorthand(input)?;
+                let toggle = bracketed_expr(input)?;
+                classes.push(Class { value, toggle });
+                continue;
+            }
+            match input.peek() {
+                Some(TokenTree::Punct(punct)) if punct.as_char() == '#' => {
+                    input.next();
+                    if is_set(&list, "id") {
+                        return Err(Error::new(span, "`id` is already set as an attribute"));
+                    }
+                    let value;
+                    (value, dot_taken) = shorthand(input)?;
+                    if id.replace(value).is_some() {
+                        return Err(Error::new(span, "an element can only have one id"));
+                    }
+                }
+                Some(TokenTree::Punct(punct)) if punct.as_char() == ';' => break,
+                Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Brace => break,
+                None => break,
+                Some(_) => {
+                    let attribute = Attribute::parse(input, alone)?;
+                    let name = &attribute.name;
+                    let by_shorthand = match name.as_str() {
+                        "class" => !classes.is_empty(),
+                        "id" => id.is_some(),
+                        _ => false,
+                    };
+                    if by_shorthand {
+                        let message = format!("`{name}` is already set by the shorthand");
+                        return Err(Error::new(span, message));
+                    }
+                    // A browser would drop all but the first of them.
+                    if is_set(&list, name) {
+                        return Err(Error::new(span, format!("`{name}` is set twice")));
+                    }
+                    if name == "class" {
+                        class_at = span;
+                    }
+                    list.push(Item::Attribute(attribute));
+                }
+            }
+        }
+
+        // The classes of a `..attrs` are written into the `class` that's
+        // here, so that has to be one with a value to add them to.
+        let attributes = Attributes { classes, id, list };
+        let joined = alone || attributes.spreads().next().is_some();
+        if let Some(class) = attributes
+            .named()
+            .find(|attribute| attribute.name == "class")
+            && joined
+            && matches!(class.kind, AttributeKind::Empty | AttributeKind::Toggle(_))
+        {
+            let message = "a `class` needs a value here, as other classes are added to it";
+            return Err(Error::new(class_at, message));
+        }
+        Ok(attributes)
+    }
+}
+
+/// Parses what comes after the `..` of a spread, which is a name like `attrs`
+/// or `self.attrs`, or any expression in parentheses.
+fn spread(input: &mut Input) -> Result<Tokens> {
+    if let Some(token) = input.peek()
+        && tokens::is_group(token, Delimiter::Parenthesis)
+    {
+        return Ok(expr(input)?.stream().into_iter().collect());
+    }
+    if !matches!(input.peek(), Some(TokenTree::Ident(_))) {
+        return Err(input.error("expected what to put in, like `..attrs` or `..(expr)`"));
+    }
+    let mut path = input.take(1);
+    loop {
+        let separators = match input.rest() {
+            [a, ..] if tokens::is_punct(a, '.') => 1,
+            [a, b, ..] if tokens::is_punct(a, ':') && tokens::is_punct(b, ':') => 2,
+            _ => break,
+        };
+        match input.peek_at(separators) {
+            Some(TokenTree::Ident(_)) => {}
+            Some(TokenTree::Literal(literal)) if tokens::integer(literal).is_some() => {}
+            _ => break,
+        }
+        path.extend(input.take(separators + 1));
+    }
+    Ok(path)
 }
 
 /// Parses a value that's written like it would be in a template, if one comes
@@ -613,6 +744,14 @@ fn value(input: &mut Input) -> Result<Option<Value>> {
         }
         Some(TokenTree::Punct(punct)) if punct.as_char() == '<' => {
             return constant(input).map(|path| Some(Value::Const(path)));
+        }
+        Some(TokenTree::Punct(punct)) if punct.as_char() == '@' => {
+            input.next();
+            if !(input.is_ident("if") || input.is_ident("match")) {
+                return Err(input.error("expected `if` or `match` after the `@` of a value"));
+            }
+            let choice = control(input, Context::Attribute)?;
+            return Ok(Some(Value::Choice(Box::new(choice))));
         }
         Some(TokenTree::Literal(literal)) => tokens::string(literal),
         _ => None,
@@ -632,13 +771,15 @@ fn shorthand(input: &mut Input) -> Result<(Value, bool)> {
     let name = name(
         input,
         NameKind::Class,
-        "expected a name, a string literal, `(..)` or `<..>`",
+        "expected a name, a string literal, `(..)`, `<..>` or `@if`",
     )?;
     Ok((Value::Static(name.text), name.dot_taken))
 }
 
 impl Attribute {
-    fn parse(input: &mut Input) -> Result<Self> {
+    /// Parses an attribute. `alone` is whether it's not one of an element,
+    /// which could end there instead.
+    fn parse(input: &mut Input, alone: bool) -> Result<Self> {
         let literal = match input.peek() {
             Some(TokenTree::Literal(literal)) => tokens::string(literal),
             _ => None,
@@ -651,28 +792,28 @@ impl Attribute {
             input.next();
             name
         } else {
-            name(
-                input,
-                NameKind::Attribute,
-                "expected an attribute, `{` or `;`",
-            )?
-            .text
+            let expected = if alone {
+                "expected an attribute"
+            } else {
+                "expected an attribute, `{` or `;`"
+            };
+            name(input, NameKind::Attribute, expected)?.text
         };
 
         let kind = if input.eat('=') {
             if let Some(value) = value(input)? {
-                AttributeKind::Value(value)
+                AttributeKind::Value(value, bracketed_expr(input)?)
             } else if let Some(number) = number(input) {
-                AttributeKind::Value(Value::Static(number))
+                AttributeKind::Value(Value::Static(number), bracketed_expr(input)?)
             } else if let Some(option) = bracketed_expr(input)? {
                 AttributeKind::Optional(option)
             } else if let Some(token) = input.peek()
                 && tokens::is_group(token, Delimiter::Brace)
             {
-                AttributeKind::Concat(block(input, Context::Attribute)?)
+                let parts = block(input, Context::Attribute)?;
+                AttributeKind::Concat(parts, bracketed_expr(input)?)
             } else {
-                let message =
-                    "expected a string literal, `(..)`, `<..>`, `{..}` or `[..]` as the value";
+                let message = "expected a string literal, `(..)`, `<..>`, `{..}`, `[..]` or `@if` as the value";
                 return Err(input.error(message));
             }
         } else if let Some(condition) = bracketed_expr(input)? {

@@ -9,9 +9,9 @@ pub use shared::routes::wabbit::paging::*;
 #[component]
 pub fn choice(cx: &App, text: &str, href: &str, chosen: bool, title: Option<&str>) -> Html {
     html!(cx,
-        a.<CHIP>.<CHIP_CHOSEN>[chosen].<CHIP_CHOICE>[!chosen].text-center
+        a.<CHIP>.@if chosen { <CHIP_CHOSEN> } @else { <CHIP_CHOICE> }.text-center
             href=(href)
-            aria-current=[chosen.then_some("true")]
+            aria-current="true"[chosen]
             aria-label=[title] { (text) }
     )
 }
@@ -27,11 +27,8 @@ pub fn foot(cx: &App, scroller: Option<&Html>) -> Html {
 }
 
 /// Renders links to the first page and the next page, for those that are given.
-pub fn scroller<'a>(
-    cx: &'a App,
-    newest: Option<String>,
-    older: Option<String>,
-) -> Option<Html<'a>> {
+#[component]
+pub fn scroller(cx: &App, newest: Option<String>, older: Option<String>) -> Option<Html> {
     if newest.is_none() && older.is_none() {
         return None;
     }

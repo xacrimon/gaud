@@ -3,7 +3,7 @@
 
 use crate::App;
 use crate::components::{FIELD, LABEL, SUBMIT};
-use gaud::{Escaped, Html, LazyText, component, escaped, html};
+use gaud::{Attrs, Escaped, Html, LazyText, component, escaped, html};
 pub use shared::routes::wabbit::listing::*;
 
 pub const CELL: Escaped = escaped!("px-4 py-1.5 text-left font-mono text-xs");
@@ -24,12 +24,12 @@ pub fn posting(
 ) -> Html {
     html!(cx,
         form class=[class]
-            "hx-on::after:request"=[reset.then_some("if (ctx.response.status < 400) this.reset()")]
+            "hx-on::after:request"="if (ctx.response.status < 400) this.reset()"[reset]
             // The name of an attribute can't be made up while rendering, so these are the
             // statuses that the forms of the section answer with.
-            hx-status:409=[problems.contains(&409).then_some("swap:outerHTML")]
-            hx-status:422=[problems.contains(&422).then_some("swap:outerHTML")]
-            hx-status:502=[problems.contains(&502).then_some("swap:outerHTML")]
+            hx-status:409="swap:outerHTML"[problems.contains(&409)]
+            hx-status:422="swap:outerHTML"[problems.contains(&422)]
+            hx-status:502="swap:outerHTML"[problems.contains(&502)]
             hx-post=(post)
             hx-target={ "#" (target) }
             hx-swap="outerHTML" { (content) }
@@ -108,8 +108,8 @@ pub fn name(cx: &App, name: &Html) -> Html {
 }
 
 #[component]
-pub fn cell(cx: &App, content: &Html) -> Html {
-    html!(cx, td class={ <CELL> " text-ink-muted" } { (content) })
+pub fn cell(cx: &App, attrs: Attrs, content: &Html) -> Html {
+    html!(cx, td class={ <CELL> " text-ink-muted" } ..attrs { (content) })
 }
 
 /// Renders the cell at the end of a `row` that its `action` is in.
@@ -130,7 +130,7 @@ pub fn action(
     confirm: Option<LazyText>,
 ) -> Html {
     html!(cx,
-        button."font-mono text-xs text-ink-muted"."hover:text-accent"[confirm.is_none()]."hover:text-loss"[confirm.is_some()]
+        button."font-mono text-xs text-ink-muted".@if confirm.is_none() { "hover:text-accent" } @else { "hover:text-loss" }
             type="button"
             hx-post=(post)
             hx-target={ "#" (target) }

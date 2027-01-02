@@ -58,6 +58,6 @@ fn number(
             placeholder=(placeholder)
             maxlength=(MAX_TYPED)
             autocomplete="off"
-            aria-invalid=[mistakes.get(name).map(|_| "true")];
+            aria-invalid="true"[mistakes.get(name).is_some()];
     )
 }

@@ -104,7 +104,8 @@ pub fn panel(cx: &App, heading: &str, note: &Html, actions: Option<&Html>, conte
 }
 
 /// Renders the buttons that report who is there, or `None` if there is nobody to report.
-pub fn report_buttons<'a>(cx: &'a App, history: &'a History) -> Option<Html<'a>> {
+#[component]
+pub fn report_buttons(cx: &App, history: &History) -> Option<Html> {
     if history.there.is_empty() {
         return None;
     }
@@ -139,7 +140,8 @@ fn head(cx: &App, history: &History) -> Html {
 }
 
 /// Renders links to the next page and back to the first.
-fn pager<'a>(cx: &'a App, history: &History) -> Option<Html<'a>> {
+#[component]
+fn pager(cx: &App, history: &History) -> Option<Html> {
     paging::scroller(
         cx,
         (!history.is_first()).then(|| history.link(&[])),
@@ -232,7 +234,7 @@ fn by_day(cx: &App, rows: &[Row<'_>], breaks: &[Break], watched: &Watched, now: 
             // The day is a heading above its first entry, except for today.
             @if day(*at) != day(now) && (index == 0 || day(timed[index - 1].0) != day(*at)) {
                 tr class="border-b border-line-soft bg-surface" {
-                    td class={ <listing::CELL> " text-ink-muted max-md:block" } colspan=(HEADINGS.len()) {
+                    @listing::cell[."max-md:block" colspan=(HEADINGS.len())] {
                         (fmt::date(*at))
                     }
                 }

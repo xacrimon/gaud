@@ -745,3 +745,73 @@ fn parameters_can_be_patterns_and_impl_traits() {
     );
     assert_eq!(page.render(), "sum: 13<b>Lyra</b>");
 }
+
+#[component]
+fn maybe(cx: &Scope, name: Option<&str>) -> Option<Html> {
+    let name = name?;
+    Some(html!(cx, b { (name) }))
+}
+
+#[component]
+fn maybe_around(cx: &Scope, shown: bool, body: &Html) -> Option<Html> {
+    shown.then(|| html!(cx, i { (body) }))
+}
+
+#[component]
+fn parsed(cx: &Scope, text: &str) -> Result<Html, std::num::ParseIntError> {
+    let n: u32 = text.parse()?;
+    Ok(html!(cx, b { (n) }))
+}
+
+#[component]
+fn sum(cx: &Scope, texts: &[&str]) -> Result<Html, std::num::ParseIntError> {
+    let first = parsed(cx, texts[0])?;
+    let all = texts
+        .iter()
+        .map(|text| parsed(cx, text))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(html!(cx,
+        (first)
+        @for one in &all { (one) }
+        @match parsed(cx, "x") {
+            Ok(one) => (one),
+            Err(_) => "?",
+        }
+    ))
+}
+
+#[test]
+fn a_component_can_have_nothing_to_show() {
+    let cx = &Scope::new();
+    let page = html!(cx,
+        @maybe(Some("a")) @maybe(None)
+        @maybe_around(true) { "b" } @maybe_around(false) { "c" }
+    );
+    assert_eq!(page.render(), "<b>a</b><i>b</i>");
+    assert!(maybe(cx, None).is_none());
+    assert_eq!(maybe(cx, Some("a")).unwrap().render(), "<b>a</b>");
+}
+
+#[test]
+fn a_component_can_fail() {
+    let cx = &Scope::new();
+    assert_eq!(
+        sum(cx, &["1", "2"]).unwrap().render(),
+        "<b>1</b><b>1</b><b>2</b>?"
+    );
+    assert!(sum(cx, &["1", "two"]).is_err());
+}
+
+type Maybe<'a> = Option<Html<'a>>;
+
+#[component]
+fn maybe_by_alias(cx: &Scope, shown: bool) -> Maybe<'cx> {
+    shown.then(|| html!(cx, u { "a" }))
+}
+
+#[test]
+fn an_option_can_be_an_alias() {
+    let cx = &Scope::new();
+    let page = html!(cx, @maybe_by_alias(true) @maybe_by_alias(false));
+    assert_eq!(page.render(), "<u>a</u>");
+}

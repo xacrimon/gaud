@@ -15,10 +15,17 @@
 //!   statements and returns the template as a closure. The other two share it,
 //!   so the template is still compiled once.
 //! - A body that picks between several templates is left as it is, and the
-//!   hidden function renders the `Html` it returns.
+//!   hidden function renders the `Html` it returns. So is one that returns an
+//!   `Option<Html>`, which is rendered if there is one.
 //!
 //! A component that can be given a block also gets `__gaud_takes_a_block_name`,
 //! which renders it around a closure that the block is passed as.
+//!
+//! A template doesn't know where among the parameters an `Attrs` is. So a
+//! component that takes one has those two as `__gaud_placed_..`, and what
+//! templates call only passes along to them. `@name(..)` goes to functions
+//! without the `Attrs`, and `@name[..](..)` to `__gaud_attrs_..`, which take it
+//! first.
 
 use crate::ast::Fragment;
 use crate::generate;
@@ -43,7 +50,10 @@ struct Component {
     context: Ident,
     context_type: Tokens,
     params: Vec<Param>,
-    /// The return type, which is an `Html`.
+    /// Which of the parameters is an `Attrs`, if any.
+    spread: Option<usize>,
+    /// The return type, which is an `Html`, or an `Option` or `Result` of
+    /// one.
     html: Tokens,
     where_clause: Tokens,
     body: Group,
@@ -56,6 +66,7 @@ enum Receiver {
 }
 
 /// A parameter after the context.
+#[derive(Clone)]
 struct Param {
     /// What it's called or taken apart as by the body.
     pattern: Tokens,
@@ -67,15 +78,19 @@ struct Param {
 pub fn expand(input: Input) -> Result<Code> {
     let component = Component::parse(input)?;
     let mut code = Code::default();
-    if component.is_async {
-        // A template can't wait for anything, so there's nothing for one to
-        // call. The `Html` is awaited outside of a template and then put in.
+    // A template can't wait for anything and has nowhere to hand an error,
+    // so there's nothing for one to call. The `Html` is awaited or checked
+    // outside of a template and then put in. Only a `Result` that's written
+    // out is seen here, and an alias of one fails to be a `Returned`.
+    let is_result = named(&component.html).is_some_and(|(name, _)| name == "Result");
+    if component.is_async || is_result {
         component.as_written(&mut code);
         return Ok(code);
     }
 
     let Some(tail) = Tail::of(&component.body)? else {
         component.expand_value(&mut code);
+        component.with_attrs(&mut code);
         return Ok(code);
     };
     let can_be_lent = |param: &Param| is_html(&param.ty) || is_copy(&param.ty);
@@ -87,6 +102,7 @@ pub fn expand(input: Input) -> Result<Code> {
     } else {
         component.expand_closure(&mut code, tail)?;
     }
+    component.with_attrs(&mut code);
     Ok(code)
 }
 
@@ -191,6 +207,22 @@ impl Component {
             });
         }
 
+        let is_attrs = |param: &Param| named(&param.ty).is_some_and(|(name, _)| name == "Attrs");
+        let mut spreads = (0..params.len()).filter(|&i| is_attrs(&params[i]));
+        let spread = spreads.next();
+        if spreads.next().is_some() {
+            return Err(Error::new(at, "a component can only take one `Attrs`"));
+        }
+        // The block is what the last parameter is given, so an `Attrs` after
+        // it would keep the component from taking one.
+        if let [.., block, last] = &*params
+            && is_attrs(last)
+            && is_html(&block.ty)
+        {
+            let message = "the `Attrs` has to come before the parameter that takes the block";
+            return Err(Error::new(at, message));
+        }
+
         Ok(Component {
             docs,
             attrs,
@@ -204,6 +236,7 @@ impl Component {
             context,
             context_type,
             params,
+            spread,
             html,
             where_clause,
             body,
@@ -216,7 +249,61 @@ impl Component {
 
     /// Returns the name of one of the hidden functions.
     fn hidden(&self, what: &str) -> Ident {
+        if self.spread.is_some() && matches!(what, "component" | "takes_a_block") {
+            return generate::hidden(&format!("placed_{what}"), &self.name);
+        }
         generate::hidden(what, &self.name)
+    }
+
+    /// Adds the functions that templates call for a component that takes an
+    /// `Attrs`, with and without one to hand it.
+    fn with_attrs(&self, code: &mut Code) {
+        let Some(index) = self.spread else {
+            return;
+        };
+        let at = self.at();
+        let mut without = self.params.clone();
+        let mut with = vec![without.remove(index)];
+        with.extend(without.iter().cloned());
+
+        for with_block in [false, true] {
+            if with_block && self.block().is_none() {
+                break;
+            }
+            // The block isn't one of the parameters, it comes after them.
+            let params = self.params.len() - usize::from(with_block);
+            let (what, last_params, last_args) = if with_block {
+                ("takes_a_block", BLOCK_PARAMS, "__gaud_block, __gaud_buf")
+            } else {
+                ("component", BUFFER_PARAM, "__gaud_buf")
+            };
+            for (prefix, given) in [("", &without), ("attrs_", &with)] {
+                let mut body = Code::default();
+                self.call(&mut body, self.hidden(what), |code| {
+                    for (i, param) in self.params[..params].iter().enumerate() {
+                        if i == index && prefix.is_empty() {
+                            code.src(at, "::gaud::Attrs::NONE");
+                        } else {
+                            code.push(param.name.clone());
+                        }
+                        code.src(at, ",");
+                    }
+                    code.src(at, last_args);
+                });
+                self.function(
+                    code,
+                    Function {
+                        name: generate::hidden(&format!("{prefix}{what}"), &self.name),
+                        is_hidden: true,
+                        inline: "#[inline(always)] #[allow(clippy::inline_always)]",
+                        params: Params::Passed(&given[..given.len() - usize::from(with_block)]),
+                        last_params,
+                        output: Code::default(),
+                        body,
+                    },
+                );
+            }
+        }
     }
 
     /// Adds `function` with the attributes, receiver and context that all of
@@ -323,7 +410,7 @@ impl Component {
                 // what calls it, which adds up to more than the calls do.
                 inline: "#[inline(never)]",
                 params,
-                last_params: "__gaud_buf: &mut ::gaud::Buffer",
+                last_params: BUFFER_PARAM,
                 output: Code::default(),
                 body,
             },
@@ -513,12 +600,16 @@ impl Component {
         code
     }
 
-    /// Expands a component that gets its `Html` from more than one place.
+    /// Expands a component that gets its `Html` from more than one place, or
+    /// that returns an `Option` of one, which is rendered if it's a `Some`.
+    ///
+    /// Which of the two it returns is left to a trait, as the type may be
+    /// written as an alias that we can't see through.
     fn expand_value(&self, code: &mut Code) {
         let at = self.at();
         self.as_written(code);
         let mut body = Code::default();
-        body.src(at, "::gaud::Html::render_once");
+        body.src(at, "::gaud::__private::Returned::render_once");
         body.parens(at, |code| {
             self.call(code, self.name.clone(), |code| {
                 self.names(code, &self.params);
@@ -557,8 +648,7 @@ impl Component {
                 // should be left as a function.
                 inline: "#[inline(always)] #[allow(clippy::inline_always)]",
                 params: Params::Passed(given),
-                last_params: "__gaud_block: impl ::gaud::__private::Template, \
-                              __gaud_buf: &mut ::gaud::Buffer",
+                last_params: BLOCK_PARAMS,
                 output: Code::default(),
                 body,
             },
@@ -585,6 +675,14 @@ impl Component {
         self.around(code, given, body);
     }
 }
+
+/// What a function that renders into a buffer takes after the parameters that
+/// the user wrote.
+const BUFFER_PARAM: &str = "__gaud_buf: &mut ::gaud::Buffer";
+
+/// The same for a function that renders around a block.
+const BLOCK_PARAMS: &str = "__gaud_block: impl ::gaud::__private::Template, \
+                            __gaud_buf: &mut ::gaud::Buffer";
 
 /// One of the functions that a component is turned into.
 struct Function<'a> {
@@ -868,9 +966,9 @@ fn is_html(ty: &[TokenTree]) -> bool {
 /// we don't know is taken to be owned, which is always correct.
 fn is_copy(ty: &[TokenTree]) -> bool {
     // The last two are references.
-    const COPY: [&str; 18] = [
+    const COPY: [&str; 19] = [
         "bool", "char", "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64",
-        "i128", "isize", "f32", "f64", "LazyText", "Node",
+        "i128", "isize", "f32", "f64", "LazyText", "Node", "Attrs",
     ];
     match ty {
         [TokenTree::Group(group)] if group.delimiter() == Delimiter::Parenthesis => {
@@ -891,8 +989,8 @@ fn is_copy(ty: &[TokenTree]) -> bool {
 }
 
 /// Gives every lifetime that was left out of a type the lifetime of the scope,
-/// and does the same for an `Html`, `LazyText` or `Node` that was written
-/// without one.
+/// and does the same for an `Html`, `LazyText`, `Node` or `Attrs` that was
+/// written without one.
 fn elided(ty: Tokens, at: Span) -> Tokens {
     let mut input = Input::from_tokens(ty, at);
     let mut code = Code::default();
@@ -920,7 +1018,9 @@ fn elided(ty: Tokens, at: Span) -> Tokens {
                 is_name = true;
                 let text = name.to_string();
                 code.push(name);
-                if matches!(&*text, "Html" | "LazyText" | "Node") && !next_is('<') && !next_is(':')
+                if matches!(&*text, "Html" | "LazyText" | "Node" | "Attrs")
+                    && !next_is('<')
+                    && !next_is(':')
                 {
                     code.src(at, "<'cx>");
                 }

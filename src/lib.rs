@@ -43,14 +43,59 @@
 
 extern crate alloc;
 
+mod attrs;
 mod buffer;
 mod constant;
 mod html;
 mod render;
 mod scope;
 
+pub use attrs::Attrs;
 pub use buffer::Buffer;
 pub use constant::Escaped;
+/// Makes an [`Attrs`] from what an element can have after its name, as
+/// `attrs!(.wide colspan=2)`.
+///
+/// That's for keeping a set of attributes in a variable, or for handing one
+/// to a component that's called as a function. In a template they're written
+/// in the `[ ]` of the call instead.
+///
+/// ```
+/// use gaud::{Scope, attrs, html};
+///
+/// let cx = &Scope::new();
+/// let (id, on) = (7, true);
+/// let field = attrs!(.field.on[on] type="text" name={ "task-" (id) });
+/// let page = html!(cx, input.wide ..field required;);
+/// assert_eq!(
+///     page.render(),
+///     "<input class=\"wide field on\" type=\"text\" name=\"task-7\" required>",
+/// );
+/// ```
+///
+/// What it's made from is borrowed, and its values are rendered each time
+/// it's put on an element. Bound with a `let` of its own it lives as long as
+/// the block that's in. As an argument it only lives until the end of that
+/// statement, so the `Html` of `card(cx, attrs!(..))` can't be kept. That
+/// makes it something to write where it's used right away, and not in the
+/// statements of a component.
+///
+/// A set that uses no variables borrows nothing, so it can be a constant
+/// that several elements share, or what a function returns:
+///
+/// ```
+/// use gaud::{Attrs, Scope, attrs, html};
+///
+/// const TEXT: Attrs<'static> = attrs!(.field type="text" autocomplete="off");
+///
+/// let cx = &Scope::new();
+/// let page = html!(cx, input ..TEXT name="name";);
+/// assert_eq!(
+///     page.render(),
+///     "<input class=\"field\" type=\"text\" autocomplete=\"off\" name=\"name\">",
+/// );
+/// ```
+pub use gaud_macros::attrs;
 /// Turns a function that returns an [`Html`] into a component.
 ///
 /// The first parameter is the context, which is a [`Scope`] or a type of
@@ -83,9 +128,38 @@ pub use constant::Escaped;
 ///
 /// The statements of the body run when the component is called, and only
 /// the template is left for when it's rendered. A method that takes `self`
-/// or `&self` can be a component, and is used as `@table.row(..)`. So can
-/// an `async` function, but only to get an `Html` from, as a template can't
-/// wait for one.
+/// or `&self` can be a component, and is used as `@table.row(..)`.
+///
+/// A component that may have nothing to show returns an `Option<Html>`, and
+/// `@name(..)` renders it if it's a `Some`. One that can fail returns a
+/// `Result<Html, E>`. A template has nowhere to hand an error, so that one
+/// is only called as a function, which is where the `?` goes. The `Result`
+/// has to be written out for that, and can't be an alias of one:
+///
+/// ```
+/// # use gaud::{Html, Scope, component, html};
+/// #[component]
+/// fn age(cx: &Scope, text: &str) -> Result<Html, std::num::ParseIntError> {
+///     let age: u32 = text.parse()?;
+///     Ok(html!(cx, b { (age) }))
+/// }
+///
+/// #[component]
+/// fn pony(cx: &Scope, name: &str, born: &str) -> Result<Html, std::num::ParseIntError> {
+///     let age = age(cx, born)?;
+///     Ok(html!(cx, p { (name) " is " (age) }))
+/// }
+///
+/// let cx = &Scope::new();
+/// assert_eq!(pony(cx, "Lyra", "7").unwrap().render(), "<p>Lyra is <b>7</b></p>");
+/// assert!(pony(cx, "Lyra", "seven").is_err());
+/// ```
+///
+/// An error that the page should show is a `@match age(cx, born) { .. }` in
+/// the template.
+///
+/// An `async` function can be a component as well, and is only called as a
+/// function too, as a template can't wait for one.
 ///
 /// All of the lifetimes that are left out being the same one is a problem for
 /// a type whose lifetime can't be shortened, such as a struct with a
@@ -96,13 +170,22 @@ pub use constant::Escaped;
 /// with it, like a `Cow<'cx, str>`.
 ///
 /// The macro only sees the names of types. A type of the application's that's
-/// called `Html`, `Node` or `LazyText` is taken for the one here and given a
-/// lifetime, so it has to go by another name in the parameters of a component.
+/// called `Html`, `Node`, `LazyText` or `Attrs` is taken for the one here and
+/// given a lifetime, so it has to go by another name in the parameters of a
+/// component.
+///
+/// A component with an [`Attrs`] among its parameters is handed the attributes
+/// that are written in a `[ ]` after its name, as in `@card[.wide]("..")`. It
+/// leaves the `Attrs` out of the arguments in a template, and gets
+/// [`Attrs::NONE`] from a call that has no `[ ]`. Called as a function it takes
+/// one where the parameter is, which [`attrs!`] makes.
 ///
 /// Using `@name(..)` on a function that isn't a component gives an error
-/// about there being no `__gaud_component_name`. If it's
+/// about there being no `__gaud_component_name`, and so does one that's
+/// `async` or returns a `Result`. If it's
 /// `__gaud_takes_a_block_name` that's missing, the component doesn't take the
-/// block it was given.
+/// block it was given, and it doesn't take attributes if the name starts with
+/// `__gaud_attrs`.
 pub use gaud_macros::component;
 /// Escapes text when it's compiled, for a constant that templates put in with
 /// `<NAME>`.
@@ -175,22 +258,28 @@ pub use gaud_macros::escaped;
 /// one, which is what implements [`Text`] or `Display`, so an `Html` can't end
 /// up in an attribute.
 ///
-/// An attribute with a `[condition]` after its name is only there if that
-/// holds, and one that's given an `Option` as `name=[option]` is left out for
-/// a `None`.
+/// An attribute with a `[condition]` after its name or its value is only
+/// there if that holds, and one that's given an `Option` as `name=[option]`
+/// is left out for a `None`.
 ///
 /// ```
 /// # use gaud::{Scope, html};
 /// let cx = &Scope::new();
 /// let (id, done, title) = (7, true, None::<&str>);
 /// let page = html!(cx,
-///     input type="checkbox" name={ "task-" (id) } tabindex=1 checked[done] title=[title] required;
+///     input type="checkbox" name={ "task-" (id) } tabindex=1 checked[done]
+///         aria-current="true"[done] title=[title] required;
 /// );
 /// assert_eq!(
 ///     page.render(),
-///     "<input type=\"checkbox\" name=\"task-7\" tabindex=\"1\" checked required>",
+///     "<input type=\"checkbox\" name=\"task-7\" tabindex=\"1\" checked \
+///      aria-current=\"true\" required>",
 /// );
 /// ```
+///
+/// A value can also be an `@if` or a `@match` that picks the text, as in
+/// `rel=@if external { "noopener" } @else { "next" }`. The attribute is there
+/// whatever is picked, with an empty value if that's nothing.
 ///
 /// A name can have `-` and `:` in it and start with `@` or `:`, as in
 /// `hx-on:click` and `@click`. Any other name is written as a string literal,
@@ -201,15 +290,43 @@ pub use gaud_macros::escaped;
 /// `.name` adds a class and `#name` sets the id, and they come right after the
 /// name of the element. A `div` can be left out in front of them. Both also
 /// take a string literal or a splice, and a class can have a `[condition]`.
+/// A class that's one of two is an `@if` with an `@else`.
 ///
 /// ```
 /// # use gaud::{Scope, html};
 /// let cx = &Scope::new();
 /// let (kind, active) = ("pony", true);
-/// let page = html!(cx, .card.(kind).active[active].-mt-2 #main { "Lyra" });
+/// let page = html!(cx,
+///     .card.(kind).active[active].@if active { "bold" } @else { "faded" }.-mt-2 #main { "Lyra" }
+/// );
 /// assert_eq!(
 ///     page.render(),
-///     "<div class=\"card pony active -mt-2\" id=\"main\">Lyra</div>",
+///     "<div class=\"card pony active bold -mt-2\" id=\"main\">Lyra</div>",
+/// );
+/// ```
+///
+/// # Spreading
+///
+/// `..attrs` puts in the attributes of an [`Attrs`], which is what a component
+/// is handed the ones in the `[ ]` of `@name[..]` as. Its classes are added to
+/// the ones that the element has, and the rest is written where the `..` is.
+/// What comes after the `..` is a name like `attrs` or `self.attrs`, or any
+/// expression in parentheses. A `.` after it is read as a field, so classes
+/// go in front of the `..`. The expression is evaluated before the other
+/// attributes of the element are.
+///
+/// ```
+/// # use gaud::{Attrs, Html, Scope, component, html};
+/// #[component]
+/// fn button(cx: &Scope, attrs: Attrs, label: &Html) -> Html {
+///     html!(cx, button.muted type="button" ..attrs { (label) })
+/// }
+///
+/// let cx = &Scope::new();
+/// let page = html!(cx, @button[.small data-close] { "Close" });
+/// assert_eq!(
+///     page.render(),
+///     "<button class=\"muted small\" type=\"button\" data-close>Close</button>",
 /// );
 /// ```
 ///
@@ -252,7 +369,8 @@ pub use gaud_macros::escaped;
 /// # Components
 ///
 /// `@name(..)` renders a function that has [`#[component]`](component) on it,
-/// and a `{ }` after it is passed as its last argument.
+/// and a `{ }` after it is passed as its last argument. Attributes for it
+/// go in a `[ ]` after the name, as in `@name[.wide](..)`.
 ///
 /// # Constants
 ///
@@ -371,6 +489,7 @@ impl<T: Context + ?Sized> Context for &T {
 
 #[doc(hidden)]
 pub mod __private {
+    pub use crate::attrs::{Set, close_class, open_class, spread_class};
     pub use crate::constant::{escaped, escaped_str, join, joined_len, joined_str};
     pub use crate::html::{Record, Static, call};
     pub use crate::render::{Piece, Pieces};
@@ -379,6 +498,33 @@ pub mod __private {
     use core::fmt::Display;
     use core::marker::PhantomData;
     use core::ops::Deref;
+
+    /// What a component returns, for a template to render.
+    #[diagnostic::on_unimplemented(
+        message = "a template can't render what this component returns",
+        label = "this returns a `{Self}`",
+        note = "a component returns an `Html`, or an `Option<Html>` if it may have nothing to show",
+        note = "one that can fail has `Result<..>` written out as its return type, and is only called as a function"
+    )]
+    pub trait Returned {
+        fn render_once(self, buf: &mut Buffer);
+    }
+
+    impl Returned for Html<'_> {
+        #[inline]
+        fn render_once(self, buf: &mut Buffer) {
+            Html::render_once(self, buf);
+        }
+    }
+
+    impl Returned for Option<Html<'_>> {
+        #[inline]
+        fn render_once(self, buf: &mut Buffer) {
+            if let Some(html) = self {
+                html.render_once(buf);
+            }
+        }
+    }
 
     /// Gets from the context that a template has to the one a component
     /// takes, which is the same one or the scope in it.

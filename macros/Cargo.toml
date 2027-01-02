@@ -2,6 +2,7 @@
 name = "gaud_macros"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.100"
 license = "MIT"
 description = "Internal crate. Use `gaud` instead."
 repository = "https://github.com/xacrimon/gaud"

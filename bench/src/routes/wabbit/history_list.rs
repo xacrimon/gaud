@@ -69,7 +69,7 @@ fn row(cx: &App, change: &Change, asked: &Asked) -> Html {
 
     html!(cx,
         tr class="border-b border-line-soft" {
-            td class={ <CELL> " text-ink-muted md:whitespace-nowrap" } { (fmt::timestamp(change.at)) }
+            @listing::cell[."md:whitespace-nowrap"] { (fmt::timestamp(change.at)) }
             td class={ <CELL> " md:whitespace-nowrap" } { @system(&change.system, asked) }
             // `w-full` makes this cell take the remaining width.
             td class={ <CELL> " w-full" } {

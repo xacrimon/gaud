@@ -59,7 +59,7 @@ const LINK: Escaped = escaped!("text-ink-muted hover:text-accent");
 fn row(cx: &App, told: &Told) -> Html {
     html!(cx,
         tr class="border-b border-line-soft" {
-            td class={ <CELL> " text-ink-muted md:whitespace-nowrap" } { (fmt::timestamp(told.at)) }
+            @listing::cell[."md:whitespace-nowrap"] { (fmt::timestamp(told.at)) }
             // `w-full` makes this cell take the remaining width.
             td class={ <CELL> " w-full wrap-anywhere text-ink-strong" } {
                 (told.text)
